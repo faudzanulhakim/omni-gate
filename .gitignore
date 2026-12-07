@@ -18,6 +18,7 @@ android/local.properties
 
 # Windows / Electron
 windows/dist/
+windows/dist-exe/
 windows/*.zip
 Multi-AI-Akun-Windows.zip
 
