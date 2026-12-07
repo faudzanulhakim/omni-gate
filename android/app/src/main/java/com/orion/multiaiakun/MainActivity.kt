@@ -138,6 +138,15 @@ class MainActivity : Activity() {
     private var cAccent = 0
     private var cAccentText = 0
     private var cDanger = 0
+    private var cShadow = 0
+    private var cBorderStrong = 0
+    private var cBgDeep = 0
+    private var cSurfaceAlt = 0
+    private var cSurfaceInvert = 0
+    private var cTextInvert = 0
+    private var cMutedInvert = 0
+    private var cOk = 0
+    private var filterServiceId: String? = null
 
     private lateinit var root: FrameLayout
     private lateinit var homeContainer: LinearLayout
@@ -310,17 +319,27 @@ class MainActivity : Activity() {
     // ---------------- tema & komponen kecil ----------------
 
     private fun applyPalette() {
-        // Token Papan Saklar: inti sama di kedua tema, aksen kuning sinyal tetap.
-        cAccent = Color.rgb(255, 208, 46); cAccentText = Color.rgb(16, 18, 20)
-        cDanger = Color.rgb(229, 72, 77)
+        // Token Control Deck v2 (web/client/src/theme.css): ink #101014 di atas
+        // paper #F4F1E8, kuning sinyal #FFD02E satu-satunya warna aksi.
+        cAccent = Color.rgb(255, 208, 46); cAccentText = Color.rgb(16, 16, 20)
         if (dark) {
-            cBg = Color.rgb(16, 18, 20); cPanel = Color.rgb(26, 29, 32)
-            cText = Color.rgb(242, 243, 240); cMuted = Color.rgb(155, 161, 166)
-            cLine = Color.rgb(46, 50, 55)
+            cBg = Color.rgb(14, 14, 17); cBgDeep = Color.rgb(8, 8, 10)
+            cPanel = Color.rgb(23, 23, 28); cSurfaceAlt = Color.rgb(34, 34, 40)
+            cSurfaceInvert = Color.rgb(244, 241, 232)
+            cText = Color.rgb(244, 241, 232); cTextInvert = Color.rgb(16, 16, 20)
+            cMuted = Color.rgb(163, 160, 147); cMutedInvert = Color.rgb(95, 92, 79)
+            cLine = Color.rgb(44, 44, 51); cBorderStrong = Color.rgb(244, 241, 232)
+            cShadow = Color.rgb(0, 0, 0)
+            cDanger = Color.rgb(255, 157, 148); cOk = Color.rgb(129, 201, 149)
         } else {
-            cBg = Color.rgb(247, 246, 242); cPanel = Color.WHITE
-            cText = Color.rgb(20, 22, 26); cMuted = Color.rgb(92, 98, 95)
-            cLine = Color.rgb(217, 214, 204)
+            cBg = Color.rgb(244, 241, 232); cBgDeep = Color.rgb(234, 230, 214)
+            cPanel = Color.rgb(255, 253, 246); cSurfaceAlt = Color.rgb(237, 233, 218)
+            cSurfaceInvert = Color.rgb(16, 16, 20)
+            cText = Color.rgb(16, 16, 20); cTextInvert = Color.rgb(244, 241, 232)
+            cMuted = Color.rgb(95, 92, 79); cMutedInvert = Color.rgb(183, 178, 160)
+            cLine = Color.rgb(217, 211, 189); cBorderStrong = Color.rgb(16, 16, 20)
+            cShadow = Color.rgb(16, 16, 20)
+            cDanger = Color.rgb(179, 38, 30); cOk = Color.rgb(19, 115, 51)
         }
         window.statusBarColor = cBg
         window.navigationBarColor = cBg
@@ -333,10 +352,43 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun panelBg(radius: Int = 10): GradientDrawable = GradientDrawable().apply {
-        setColor(cPanel); cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), cLine)
+    // Control Deck v2: hard offset shadow saja (tanpa blur/glow/gradasi).
+    // Di native, offset diwujudkan sebagai lapis warna tinta di belakang
+    // panel (LayerDrawable), BUKAN elevation — jadi tidak ada blur.
+    private fun hardOffsetDrawable(fill: Int, radiusDp: Int, offsetDp: Int, strokeColor: Int = 0, strokeDp: Int = 0): android.graphics.drawable.LayerDrawable {
+        val shadow = GradientDrawable().apply { setColor(cShadow); cornerRadius = dp(radiusDp).toFloat() }
+        val face = GradientDrawable().apply {
+            setColor(fill); cornerRadius = dp(radiusDp).toFloat()
+            if (strokeDp > 0) setStroke(dp(strokeDp), strokeColor)
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(shadow, face)).apply {
+            setLayerInset(0, dp(offsetDp), dp(offsetDp), 0, 0)
+            setLayerInset(1, 0, 0, dp(offsetDp), dp(offsetDp))
+        }
     }
+
+    private fun panelBg(radius: Int = 14): android.graphics.drawable.LayerDrawable =
+        hardOffsetDrawable(cPanel, radius, 4, cBorderStrong, 2)
+
+    // Aturan atas kartu layanan (v2): strip warna brand 5dp, sudut atas
+    // mengikuti radius panel. Brand hanya muncul di sini + kotak identitas.
+    private fun topRuleBg(color: Int, radiusDp: Int = 14): GradientDrawable = GradientDrawable().apply {
+        setColor(color)
+        val r = dp(radiusDp).toFloat()
+        cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+    }
+
+    // Tipografi v2: display tebal + mono untuk angka/label. Pakai typeface
+    // sistem yang sudah tersedia (sans-serif-black / monospace), tanpa font baru.
+    private fun displayTypeface(): Typeface =
+        try { Typeface.create("sans-serif-black", Typeface.BOLD) } catch (e: Exception) { Typeface.DEFAULT_BOLD }
+
+    private fun mono(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(color)
+            typeface = Typeface.MONOSPACE
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -354,8 +406,11 @@ class MainActivity : Activity() {
         this.text = text; textSize = 14f; isAllCaps = false
         setTextColor(if (primary) cAccentText else cText)
         if (primary) setTypeface(typeface, Typeface.BOLD)
-        val normal = if (primary) rectBg(cAccent, 4, cAccentText, 2) else rectBg(cPanel, 4, cLine, 1)
-        val pressed = if (primary) rectBg(cAccentText, 4, cAccentText, 2) else rectBg(cLine, 4, cLine, 1)
+        // v2: tombol hard offset (radius 6, offset 2dp); saat ditekan offset
+        // hilang seolah tombol "masuk" — tanpa animasi/elevation blur.
+        val normal = if (primary) hardOffsetDrawable(cAccent, 6, 2, cAccentText, 2)
+            else hardOffsetDrawable(cPanel, 6, 2, cLine, 1)
+        val pressed = if (primary) rectBg(cAccentText, 6, cAccentText, 2) else rectBg(cLine, 6, cLine, 1)
         background = android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
@@ -575,6 +630,175 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------------- Control Deck v2: potongan beranda ----------------
+
+    // Ledger Line (v2): 3 sel statistik — total akun, total layanan, favorit.
+    // Sel pertama berisi aksen kuning; angka memakai mono tebal.
+    private fun ledgerView(): View {
+        val live = accounts.filter { it.deletedAt == null }
+        val stats = listOf(
+            Triple(live.size.toString(), "AKUN", true),
+            Triple(allServices().size.toString(), "LAYANAN", false),
+            Triple(live.count { it.favorite }.toString(), "FAVORIT", false)
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        for ((i, s) in stats.withIndex()) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = if (s.third) rectBg(cAccent, 10, cAccentText, 2)
+                    else rectBg(cPanel, 10, cBorderStrong, 2)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val numColor = if (s.third) cAccentText else cText
+            val labColor = if (s.third) cAccentText else cMuted
+            cell.addView(mono(s.first, 22f, numColor, true))
+            cell.addView(mono(s.second, 11f, labColor, true).apply { letterSpacing = 0.12f })
+            val params = LinearLayout.LayoutParams(0, -2, 1f)
+            if (i > 0) params.setMargins(dp(8), 0, 0, 0)
+            row.addView(cell, params)
+        }
+        return row
+    }
+
+    // Marquee Band (v2): strip nama layanan. Di Android disederhanakan jadi
+    // strip statis yang bisa di-scroll horizontal — tanpa animasi marquee.
+    private fun marqueeView(): View {
+        val names = allServices().joinToString("   ★   ") { it.name.uppercase() }
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(cSurfaceInvert)
+        }
+        val text = TextView(this).apply {
+            this.text = "$names   ★   $names"
+            textSize = 12f; setTextColor(cTextInvert)
+            typeface = Typeface.MONOSPACE; setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            maxLines = 1
+        }
+        scroll.addView(text)
+        return scroll
+    }
+
+    // The Breakout (v2): akun favorit sebagai band gelap terbalik
+    // ("Saklar utama"). Null bila belum ada akun favorit.
+    private fun favoritesBand(): View? {
+        val favs = accounts.filter { it.favorite && it.deletedAt == null }
+        if (favs.isEmpty()) return null
+        val band = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rectBg(cSurfaceInvert, 14, cSurfaceInvert, 0)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        band.addView(mono("★  SAKLAR UTAMA", 12f, cAccent, true).apply { letterSpacing = 0.12f })
+        for (acc in favs) {
+            val svc = serviceOf(acc.serviceId)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE; cornerRadius = dp(2).toFloat(); setColor(svc.color)
+                }
+            }
+            row.addView(dot, LinearLayout.LayoutParams(dp(14), dp(14)).apply { setMargins(0, 0, dp(10), 0) })
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            box.addView(label(acc.name, 14f, cTextInvert, true))
+            box.addView(mono(svc.name.uppercase(), 11f, cMutedInvert, true).apply { letterSpacing = 0.1f })
+            row.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
+            val openBtn = smallButton("Buka", primary = true)
+            openBtn.setOnClickListener { openAccount(acc) }
+            row.addView(openBtn)
+            band.addView(row)
+        }
+        return band
+    }
+
+    // Chip filter (v2): scroll horizontal, satu chip per layanan + "Semua",
+    // masing-masing dengan jumlah akun. Chip aktif berisi aksen kuning.
+    private fun filterChipsView(): View {
+        val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val live = accounts.filter { it.deletedAt == null }
+        val chips = mutableListOf<Pair<String?, String>>()
+        chips.add(null to "Semua (${live.size})")
+        for (svc in allServices()) {
+            val n = live.count { it.serviceId == svc.id }
+            chips.add(svc.id to "${svc.name} ($n)")
+        }
+        for ((id, text) in chips) {
+            val active = filterServiceId == id
+            val chip = Button(this).apply {
+                this.text = text; textSize = 12f; isAllCaps = false
+                typeface = Typeface.MONOSPACE
+                if (active) setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (active) cAccentText else cText)
+                background = if (active) hardOffsetDrawable(cAccent, 6, 2, cAccentText, 2)
+                    else rectBg(cPanel, 6, cLine, 1)
+                minWidth = 0; minHeight = 0
+                minimumHeight = dp(40)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                setOnClickListener { filterServiceId = id; buildHome() }
+            }
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) })
+        }
+        scroll.addView(row)
+        return scroll
+    }
+
+    private fun showPickServiceDialog() {
+        val svcs = allServices()
+        AlertDialog.Builder(this)
+            .setTitle("Tambah akun — pilih layanan")
+            .setItems(svcs.map { it.name }.toTypedArray()) { _, which -> showAddAccountDialog(svcs[which]) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    // Dialog bottom-sheet (v2: dialog HP tampil sebagai bottom-sheet).
+    // Tanpa dependency baru: Dialog biasa dengan gravity BOTTOM + sudut atas 14dp.
+    private fun showBottomSheet(title: String, content: View, positiveText: String, onPositive: () -> Unit) {
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(cPanel)
+                val r = dp(14).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(dp(2), cBorderStrong)
+            }
+            setPadding(dp(16), dp(10), dp(16), dp(16))
+        }
+        val handle = View(this).apply { background = rectBg(cLine, 6, cLine, 0) }
+        sheet.addView(handle, LinearLayout.LayoutParams(dp(40), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, 0, 0, dp(12))
+        })
+        sheet.addView(label(title, 18f, cText, true).apply { typeface = displayTypeface() })
+        sheet.addView(content, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(12), 0, dp(12)) })
+        val dialog = android.app.Dialog(this)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancelBtn = smallButton("Batal")
+        cancelBtn.setOnClickListener { dialog.dismiss() }
+        row.addView(cancelBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(4), 0) })
+        val okBtn = smallButton(positiveText, primary = true)
+        okBtn.setOnClickListener { dialog.dismiss(); onPositive() }
+        row.addView(okBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
+        sheet.addView(row)
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+        dialog.show()
+    }
+
     // ---------------- layar beranda ----------------
 
     private fun buildHome() {
@@ -586,7 +810,8 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(8))
         }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBox.addView(label("Multi AI Akun", 28f, cText, true))
+        titleBox.addView(mono("CONTROL DECK", 11f, cMuted, true).apply { letterSpacing = 0.14f })
+        titleBox.addView(label("Multi AI Akun", 28f, cText, true).apply { typeface = displayTypeface() })
         titleBox.addView(label("Satu pintu untuk semua akun AI kamu", 14f, cMuted))
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         val themeBtn = smallButton(if (dark) "Tema terang" else "Tema gelap")
@@ -607,6 +832,28 @@ class MainActivity : Activity() {
         syncRow.addView(importBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
         homeContainer.addView(syncRow)
 
+        // Control Deck v2: ledger statistik, strip layanan, band favorit,
+        // tombol tambah akun menonjol, lalu chip filter.
+        homeContainer.addView(ledgerView())
+        homeContainer.addView(marqueeView())
+        favoritesBand()?.let { band ->
+            val wrap = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(4))
+            }
+            wrap.addView(band)
+            homeContainer.addView(wrap)
+        }
+        val addWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val addMainBtn = smallButton("+ Tambah Akun", primary = true)
+        addMainBtn.setOnClickListener { showPickServiceDialog() }
+        addWrap.addView(addMainBtn, LinearLayout.LayoutParams(-1, -2))
+        homeContainer.addView(addWrap)
+        homeContainer.addView(filterChipsView())
+
         if (!multiProfile) {
             val warn = label(
                 "Perhatian: Android System WebView di HP ini belum mendukung profil terpisah. Perbarui WebView lewat Play Store agar login tiap akun tidak tercampur.",
@@ -622,14 +869,25 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(4), dp(12), dp(16))
         }
 
-        for (svc in allServices()) {
+        // v2: 1 kolom penuh lebar di HP; chip filter memilih layanan yang tampil.
+        val visibleServices = allServices().filter { filterServiceId == null || it.id == filterServiceId }
+        for (svc in visibleServices) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = panelBg()
-                setPadding(dp(14), dp(12), dp(14), dp(12))
             }
             val cardParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) }
+            // Aturan atas warna brand (v2): satu-satunya aksen brand di kartu.
+            val rule = View(this).apply { background = topRuleBg(svc.color) }
+            card.addView(rule, LinearLayout.LayoutParams(-1, dp(5)).apply { setMargins(0, 0, dp(4), 0) })
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            card.addView(body)
 
+            // Tombstone (deletedAt != null) tidak tampil.
+            val svcAccounts = accounts.filter { it.serviceId == svc.id && it.deletedAt == null }
             val head = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             }
@@ -638,25 +896,33 @@ class MainActivity : Activity() {
                     shape = GradientDrawable.RECTANGLE; cornerRadius = dp(2).toFloat(); setColor(svc.color)
                 }
             }
-            head.addView(dot, LinearLayout.LayoutParams(dp(12), dp(12)).apply { setMargins(0, 0, dp(8), 0) })
+            head.addView(dot, LinearLayout.LayoutParams(dp(14), dp(14)).apply { setMargins(0, 0, dp(8), 0) })
             val nameBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             nameBox.addView(label(svc.name, 16f, cText, true))
             nameBox.addView(label(URI(svc.home).host ?: svc.home, 12f, cMuted))
             head.addView(nameBox, LinearLayout.LayoutParams(0, -2, 1f))
+            // Sticker Tag (v2): jumlah akun, tag kuning miring -2 derajat.
+            val countTag = TextView(this).apply {
+                text = "${svcAccounts.size} AKUN"; textSize = 11f; setTextColor(cAccentText)
+                typeface = Typeface.MONOSPACE; setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = rectBg(cAccent, 6, cAccentText, 2)
+                rotation = -2f
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            }
+            head.addView(countTag, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) })
             val addBtn = smallButton("+ Tambah akun", primary = true)
             addBtn.setOnClickListener { showAddAccountDialog(svc) }
             head.addView(addBtn)
-            card.addView(head)
+            body.addView(head)
 
-            // Tombstone (deletedAt != null) tidak tampil.
-            val svcAccounts = accounts.filter { it.serviceId == svc.id && it.deletedAt == null }
             if (svcAccounts.isEmpty()) {
                 val empty = label("Belum ada akun. Ketuk Tambah akun untuk membuat profil login baru.", 14f, cMuted)
                 empty.setPadding(0, dp(10), 0, dp(2))
-                card.addView(empty)
+                body.addView(empty)
             } else {
                 for ((rowIdx, acc) in svcAccounts.withIndex()) {
-                    card.addView(accountRow(acc, svc, rowIdx + 1))
+                    body.addView(accountRow(acc, svc, rowIdx + 1))
                 }
             }
             list.addView(card, cardParams)
@@ -732,34 +998,28 @@ class MainActivity : Activity() {
             setSelectAllOnFocus(true)
             hint = "Nama akun"
             setTextColor(cText)
+            setHintTextColor(cMuted)
+            background = rectBg(cPanel, 6, cLine, 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val wrap = FrameLayout(this).apply {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(input)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Tambah akun ${svc.name}")
-            .setView(wrap)
-            .setPositiveButton("Tambah") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { "Akun $nextNum" }
-                val acc = Account(
-                    UUID.randomUUID().toString().take(12), svc.id, name, null,
-                    syncId = newSyncId(),
-                    serviceSyncId = if (svc.id.startsWith("custom-")) svc.id.removePrefix("custom-") else null,
-                    updatedAt = nowIso(),
-                    deletedAt = null
-                )
-                accounts.add(acc)
-                saveAccounts()
-                if (multiProfile) {
-                    try {
-                        ProfileStore.getInstance().getOrCreateProfile(profileName(acc))
-                    } catch (e: Exception) { /* profil dibuat saat pertama dibuka */ }
-                }
-                openAccount(acc)
+        showBottomSheet("Tambah akun ${svc.name}", input, "Tambah") {
+            val name = input.text.toString().trim().ifEmpty { "Akun $nextNum" }
+            val acc = Account(
+                UUID.randomUUID().toString().take(12), svc.id, name, null,
+                syncId = newSyncId(),
+                serviceSyncId = if (svc.id.startsWith("custom-")) svc.id.removePrefix("custom-") else null,
+                updatedAt = nowIso(),
+                deletedAt = null
+            )
+            accounts.add(acc)
+            saveAccounts()
+            if (multiProfile) {
+                try {
+                    ProfileStore.getInstance().getOrCreateProfile(profileName(acc))
+                } catch (e: Exception) { /* profil dibuat saat pertama dibuka */ }
             }
-            .setNegativeButton("Batal", null)
-            .show()
+            openAccount(acc)
+        }
     }
 
     private fun showRenameDialog(acc: Account) {
@@ -767,26 +1027,20 @@ class MainActivity : Activity() {
             setText(acc.name)
             setSelectAllOnFocus(true)
             setTextColor(cText)
+            setHintTextColor(cMuted)
+            background = rectBg(cPanel, 6, cLine, 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val wrap = FrameLayout(this).apply {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(input)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Ganti nama akun")
-            .setView(wrap)
-            .setPositiveButton("Simpan") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    acc.name = name
-                    acc.updatedAt = nowIso()
-                    saveAccounts()
-                    buildHome()
-                    if (currentAccount?.id == acc.id) refreshBrowserHeader()
-                }
+        showBottomSheet("Ganti nama akun", input, "Simpan") {
+            val name = input.text.toString().trim()
+            if (name.isNotEmpty()) {
+                acc.name = name
+                acc.updatedAt = nowIso()
+                saveAccounts()
+                buildHome()
+                if (currentAccount?.id == acc.id) refreshBrowserHeader()
             }
-            .setNegativeButton("Batal", null)
-            .show()
+        }
     }
 
     private fun confirmDelete(acc: Account, svc: ServiceDef) {

@@ -16,17 +16,36 @@
     font-weight: 500 700;
     font-display: swap;
   }
+  /*
+    OMNI-GATE v2 — Control Deck (port Windows dari web/client/src/theme.css)
+    Ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E satu-satunya
+    warna aksi. Hard offset shadows saja (tanpa blur/glow/gradasi),
+    radii hanya 6/10/14. Space Grotesk + JetBrains Mono (sudah di-bundle).
+    Warna brand layanan hanya di kotak identitas + garis atas 5px panel.
+  */
   :root {
-    --bg: #101214; --panel: #1A1D20; --line: #2E3237;
-    --text: #F2F3F0; --muted: #9BA1A6;
-    --accent: #FFD02E; --accent-text: #101214; --danger: #E5484D;
+    --accent: #FFD02E; --accent-hover: #FFDA54; --accent-ink: #101014;
     --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
     --font-ui: "Segoe UI", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+    --radius-sm: 6px; --radius: 10px; --radius-lg: 14px;
+    --shadow-hard-sm: 2px 2px 0 var(--shadow-ink);
+    --shadow-hard: 4px 4px 0 var(--shadow-ink);
+    --shadow-hard-lg: 6px 6px 0 var(--shadow-ink);
+  }
+  body {
+    --bg: #0E0E11; --bg-deep: #08080A; --panel: #17171C; --surface-alt: #222228;
+    --surface-invert: #F4F1E8; --text-invert: #101014;
+    --line: #2C2C33; --border: #55534A;
+    --text: #F4F1E8; --muted: #A3A093;
+    --danger: #FF9D94; --shadow-ink: #000000;
   }
   body.light {
-    --bg: #F7F6F2; --panel: #FFFFFF; --line: #D9D6CC;
-    --text: #14161A; --muted: #5C625F;
+    --bg: #F4F1E8; --bg-deep: #EAE6D6; --panel: #FFFDF6; --surface-alt: #EDE9DA;
+    --surface-invert: #101014; --text-invert: #F4F1E8;
+    --line: #D9D3BD; --border: #101014;
+    --text: #101014; --muted: #5F5C4F;
+    --danger: #B3261E; --shadow-ink: #101014;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -37,55 +56,135 @@
   }
   button, select, input { font: inherit; color: inherit; }
   button { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
 
   #sidebar {
     width: 304px; min-width: 304px; height: 100%;
-    background: var(--panel); border-right: 1px solid var(--line);
+    background: var(--panel); border-right: 2px solid var(--border);
     display: flex; flex-direction: column;
   }
-  #brand { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
-  #brand h1 { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+  #brand { padding: 16px 16px 12px; }
+  #brand h1 {
+    font-family: var(--font-display); font-size: 20px; font-weight: 800;
+    letter-spacing: -0.02em; line-height: 1.1;
+  }
   #brand p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
   #brand p .mono { font-family: var(--font-mono); font-size: 12px; }
+
+  /* Marquee Band: strip ticker nama layanan, selalu di bawah brand. */
+  #marquee {
+    overflow: hidden; background: var(--surface-invert); color: var(--text-invert);
+    border-top: 2px solid var(--border); border-bottom: 2px solid var(--border);
+    padding: 6px 0; flex: none;
+  }
+  #marqueeTrack {
+    display: flex; width: max-content; align-items: center; gap: 24px; padding-right: 24px;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.14em; white-space: nowrap;
+    animation: og-ticker 28s linear infinite;
+  }
+  #marqueeTrack .tick { display: flex; align-items: center; gap: 24px; }
+  #marqueeTrack .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  @keyframes og-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* Ledger Line: 3 sel statistik, sel pertama berisi aksen. */
+  #ledger {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    border: 2px solid var(--border); border-radius: var(--radius-lg);
+    background: var(--panel); box-shadow: var(--shadow-hard);
+    margin: 12px 16px 0; overflow: hidden; flex: none;
+  }
+  #ledger > div { padding: 10px 8px; }
+  #ledger > div + div { border-left: 2px solid var(--border); }
+  #ledger > div:first-child { background: var(--accent); color: var(--accent-ink); }
+  #ledger .ledgerNum {
+    font-family: var(--font-mono); font-size: 22px; font-weight: 700; line-height: 1;
+  }
+  #ledger .ledgerLabel {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.08em; margin-top: 5px;
+  }
+  #ledger > div:not(:first-child) .ledgerLabel { color: var(--muted); }
+
   #serviceRow { padding: 12px 16px 8px; display: flex; }
   #serviceSelect {
-    flex: 1; padding: 8px; border-radius: 4px; border: 1px solid var(--line);
+    flex: 1; padding: 8px; border-radius: var(--radius-sm); border: 2px solid var(--border);
     background: var(--bg); font-size: 14px;
     transition: background-color 120ms ease, border-color 120ms ease;
   }
-  #addBtn {
-    margin: 4px 16px 12px; padding: 12px; border: 2px solid var(--accent-text);
-    border-radius: 4px; background: var(--accent); color: var(--accent-text);
-    font-size: 14px; font-weight: 700;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: transform 120ms ease, background-color 120ms ease;
+
+  /* Filter chip: scroll horizontal, tanpa scrollbar terlihat. */
+  #filterChips {
+    display: flex; gap: 6px; padding: 0 16px 4px; overflow-x: auto; flex: none;
+    scrollbar-width: none; -ms-overflow-style: none;
   }
-  body.light #addBtn { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
-  #addBtn:hover { filter: brightness(1.06); }
-  #addBtn:active { transform: translate(2px, 2px); }
+  #filterChips::-webkit-scrollbar { display: none; }
+  .filterChip {
+    flex: none; display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: var(--radius-sm);
+    border: 1.5px solid var(--line); background: var(--panel);
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+    transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+  }
+  .filterChip:hover { border-color: var(--border); }
+  .filterChip .count { font-family: var(--font-mono); font-size: 11px; opacity: 0.8; }
+  .filterChip.active {
+    background: var(--text); color: var(--bg); border-color: var(--border);
+    box-shadow: var(--shadow-hard-sm);
+  }
+
+  /* Hard Offset: tombol tambah akun, satu-satunya tombol kuning besar. */
+  #addBtn {
+    margin: 8px 16px 12px; padding: 12px; border: 2px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink);
+    font-size: 14px; font-weight: 700; box-shadow: var(--shadow-hard);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease, box-shadow 140ms ease;
+  }
+  #addBtn:hover { background: var(--accent-hover); transform: translate(-1px, -1px); }
+  #addBtn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--shadow-ink); }
   #addBtn svg { flex: none; }
 
   #accountList { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
-  .groupHead {
-    display: flex; align-items: center; gap: 8px; padding: 14px 4px 6px;
+  #accountList::-webkit-scrollbar { width: 10px; }
+  #accountList::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--panel); }
+
+  /* Panel layanan: garis atas warna brand 5px, kartu hard offset. */
+  .servicePanel {
+    border: 2px solid var(--border); border-radius: var(--radius-lg);
+    background: var(--panel); box-shadow: var(--shadow-hard);
+    overflow: hidden; margin: 0 4px 14px;
   }
-  .chip {
-    width: 12px; height: 12px; border-radius: 2px; flex: none;
+  .panelRule { height: 5px; width: 100%; }
+  .groupHead { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+  .chip { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+  .groupTitle {
+    font-family: var(--font-display); font-size: 15px; font-weight: 800;
+    letter-spacing: -0.01em; flex: 1; min-width: 0; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
   }
-  .groupTitle { font-size: 12px; font-weight: 700; color: var(--muted); }
+  /* Sticker Tag: tag jumlah yang dimiringkan. */
+  .countTag {
+    background: var(--accent); color: var(--accent-ink);
+    border: 2px solid var(--border); border-radius: var(--radius-sm);
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    padding: 2px 6px; transform: rotate(-2deg); white-space: nowrap; flex: none;
+  }
   .account {
     display: flex; align-items: stretch; gap: 8px;
-    padding: 8px 8px 8px 0; cursor: pointer; border-radius: 4px;
-    border-bottom: 1px solid var(--line);
+    padding: 8px 8px 8px 0; cursor: pointer;
+    border-top: 1px solid var(--line);
     transition: background-color 120ms ease;
   }
-  .account:hover { background: var(--line); }
-  .account.active { background: var(--line); }
+  .servicePanel .account { margin: 0 4px; }
+  .servicePanel .account:last-child { border-bottom: none; }
+  .account:hover { background: var(--surface-alt); }
+  .account.active { background: var(--surface-alt); box-shadow: inset 3px 0 0 var(--accent); }
   .rail { width: 3px; flex: none; align-self: stretch; }
   .numBadge {
-    width: 30px; height: 30px; border-radius: 4px; flex: none; align-self: center;
-    background: var(--accent); color: var(--accent-text);
+    width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none; align-self: center;
+    background: var(--accent); color: var(--accent-ink);
     display: flex; align-items: center; justify-content: center;
     font-family: var(--font-mono); font-size: 14px; font-weight: 700;
   }
@@ -94,7 +193,7 @@
   .account .hint { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
   .iconBtn {
     border: 1px solid transparent; background: transparent; color: var(--muted);
-    cursor: pointer; padding: 8px; border-radius: 4px; align-self: center;
+    cursor: pointer; padding: 8px; border-radius: var(--radius-sm); align-self: center;
     display: flex; align-items: center; justify-content: center;
     opacity: 0; transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
   }
@@ -102,47 +201,71 @@
   .iconBtn:hover { color: var(--text); background: var(--bg); }
   .iconBtn.danger:hover { color: var(--danger); }
   #emptyList { color: var(--muted); font-size: 14px; padding: 12px 4px; line-height: 1.6; }
-  #footer { padding: 12px 16px; border-top: 1px solid var(--line); }
+
+  /* The Breakout: favorit "Saklar utama" sebagai band gelap, di tema apa pun. */
+  #favBand {
+    background: #101014; color: #F4F1E8;
+    border: 2px solid var(--border); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-hard); overflow: hidden; margin: 0 4px 14px;
+  }
+  #favBand .favHead {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px; border-bottom: 1px solid rgba(244,241,232,0.25);
+  }
+  #favBand .favHead h2 {
+    font-family: var(--font-display); font-size: 16px; font-weight: 800;
+    letter-spacing: -0.01em; flex: 1; min-width: 0;
+  }
+  #favBand .countTag { border-color: #F4F1E8; }
+  #favBand .account { border-top: 1px solid rgba(244,241,232,0.15); margin: 0 4px; }
+  #favBand .account:first-of-type { border-top: none; }
+  #favBand .account:hover, #favBand .account.active { background: rgba(244,241,232,0.12); }
+  #favBand .account .hint { color: #A3A093; }
+  #favBand .iconBtn { color: #A3A093; }
+  #favBand .iconBtn:hover { color: #F4F1E8; background: rgba(244,241,232,0.12); }
+  #favBand .iconBtn.danger:hover { color: #FF9D94; }
+
+  #footer { padding: 12px 16px; border-top: 2px solid var(--border); }
   #syncRow { display: flex; gap: 8px; margin-bottom: 8px; }
   .syncBtn {
-    flex: 1; padding: 8px; border-radius: 4px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--bg); font-size: 14px;
+    flex: 1; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: background-color 120ms ease;
+    transition: background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
-  .syncBtn:hover { background: var(--line); }
+  .syncBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
+  .syncBtn:active { transform: translate(1px, 1px); box-shadow: none; }
   #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
   #syncStatus:empty { display: none; }
   #themeBtn {
-    width: 100%; padding: 8px; border-radius: 4px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--bg); font-size: 14px;
+    width: 100%; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
     transition: background-color 120ms ease;
   }
-  #themeBtn:hover { background: var(--line); }
+  #themeBtn:hover { background: var(--surface-alt); }
   #disclaimer { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
 
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   #toolbar {
     min-height: 52px; display: flex; align-items: center; gap: 8px;
-    padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 0 10px; background: var(--panel); border-bottom: 2px solid var(--border);
   }
   .toolBtn {
     border: 1px solid transparent; background: transparent; color: var(--text);
-    padding: 8px; border-radius: 4px; cursor: pointer;
+    padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     transition: background-color 120ms ease, color 120ms ease;
   }
-  .toolBtn:hover { background: var(--line); }
+  .toolBtn:hover { background: var(--surface-alt); }
   .toolBtn:disabled { color: var(--muted); cursor: default; background: transparent; }
   .sticker {
-    background: var(--accent); color: var(--accent-text);
-    border: 2px solid var(--accent-text); border-radius: 4px;
+    background: var(--accent); color: var(--accent-ink);
+    border: 2px solid var(--border); border-radius: var(--radius-sm);
     font-family: var(--font-display); font-size: 12px; font-weight: 700;
     padding: 4px 8px; margin-left: 8px; transform: rotate(-2deg);
-    white-space: nowrap;
+    white-space: nowrap; box-shadow: var(--shadow-hard-sm);
   }
-  body.light .sticker { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
   #pageTitle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
   #placeholder {
     flex: 1; display: flex; flex-direction: column; gap: 8px;
@@ -151,7 +274,7 @@
   }
   #placeholder b {
     color: var(--text); font-family: var(--font-display);
-    font-size: 28px; font-weight: 700; line-height: 1.2;
+    font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em;
   }
   #placeholder .mono { font-family: var(--font-mono); font-size: 12px; }
 
@@ -161,35 +284,35 @@
   }
   .overlay.show { display: flex; }
   .modal {
-    background: var(--panel); color: var(--text); border: 1px solid var(--line);
-    border-radius: 10px; padding: 20px; width: 340px;
+    background: var(--panel); color: var(--text); border: 2px solid var(--border);
+    border-radius: var(--radius-lg); padding: 20px; width: 340px;
+    box-shadow: var(--shadow-hard-lg);
   }
-  body.light .modal { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
-  .modal h2 { font-family: var(--font-display); font-size: 16px; margin-bottom: 6px; }
+  .modal h2 { font-family: var(--font-display); font-size: 16px; font-weight: 800; margin-bottom: 6px; }
   .modal p { font-size: 14px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
   .modal input {
-    width: 100%; padding: 10px; border-radius: 4px; font-size: 14px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    width: 100%; padding: 10px; border-radius: var(--radius-sm); font-size: 14px;
+    border: 2px solid var(--border); background: var(--bg); color: var(--text);
     margin-bottom: 16px;
   }
   .modal .row { display: flex; justify-content: flex-end; gap: 8px; }
   .btn {
-    padding: 8px 16px; border-radius: 4px; border: 1px solid var(--line);
+    padding: 8px 16px; border-radius: var(--radius-sm); border: 1.5px solid var(--border);
     background: var(--bg); color: var(--text); cursor: pointer; font-size: 14px;
-    transition: background-color 120ms ease, transform 120ms ease;
+    transition: background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
-  .btn:hover { background: var(--line); }
+  .btn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
+  .btn:active { transform: translate(1px, 1px); box-shadow: none; }
   .btn.primary {
-    background: var(--accent); border: 2px solid var(--accent-text);
-    color: var(--accent-text); font-weight: 700;
+    background: var(--accent); border: 2px solid var(--border);
+    color: var(--accent-ink); font-weight: 700; box-shadow: var(--shadow-hard-sm);
   }
-  .btn.primary:hover { filter: brightness(1.06); }
-  .btn.primary:active { transform: translate(2px, 2px); }
+  .btn.primary:hover { background: var(--accent-hover); }
   .btn.danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF; font-weight: 700; }
   .btn.danger:hover { background: var(--danger); }
 
   @media (prefers-reduced-motion: reduce) {
-    * { transition: none; }
+    * { transition: none; animation: none; }
   }
 </style>
 </head>
@@ -200,9 +323,16 @@
       <h1>Multi AI Akun</h1>
       <p>Satu aplikasi untuk semua akun AI kamu. Klik nomor akun untuk berpindah, atau tekan <span class="mono">Ctrl+1</span> sampai <span class="mono">Ctrl+9</span>.</p>
     </div>
+    <div id="marquee" aria-hidden="true"><div id="marqueeTrack"></div></div>
+    <dl id="ledger" aria-label="Ringkasan akun">
+      <div><dd class="ledgerNum" id="ledgerAccounts">00</dd><dt class="ledgerLabel">Akun</dt></div>
+      <div><dd class="ledgerNum" id="ledgerServices">00</dd><dt class="ledgerLabel">Layanan</dt></div>
+      <div><dd class="ledgerNum" id="ledgerFavs">00</dd><dt class="ledgerLabel">Favorit</dt></div>
+    </dl>
     <div id="serviceRow">
       <select id="serviceSelect" title="Layanan untuk akun baru" aria-label="Layanan untuk akun baru"></select>
     </div>
+    <div id="filterChips" role="group" aria-label="Filter akun"></div>
     <button id="addBtn"></button>
     <div id="accountList"></div>
     <div id="footer">

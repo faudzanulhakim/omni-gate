@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
@@ -9,34 +9,52 @@
   --text-sm--line-height: 20px;
   --text-base: 16px;
   --text-base--line-height: 24px;
-  --text-xl: 20px;
+  --text-lg: 18px;
+  --text-lg--line-height: 26px;
+  --text-xl: 22px;
   --text-xl--line-height: 28px;
-  --text-3xl: 28px;
-  --text-3xl--line-height: 32px;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 34px;
+  --text-3xl: 36px;
+  --text-3xl--line-height: 40px;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-display: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --breakpoint-xs: 420px;
 }
 
 /*
-  Papan Saklar: signal yellow on ink and paper. Flat only, hard offset
-  shadows, two radii (4 and 10), five type sizes. Service brand colors
-  appear solely as small square identity chips.
+  OMNI-GATE v2 — Control Deck
+  Ink #101014 on paper #F7F5EF, signal yellow as the single action color.
+  Service colors live ONLY in identity squares + a 3px top rule per panel.
+  Radii: 6 / 10 / 14 only. Shadows: hard offset only, no blur, no glow.
+  Type voice: Plex Sans extrabold display, Plex Mono for numbers/labels.
 */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f2eee1, #131311);
-  --surface: light-dark(#fffdf4, #1d1d1a);
-  --surface-alt: light-dark(#e9e3cf, #282822);
-  --text: light-dark(#171712, #f2eee1);
-  --dim: light-dark(#5c594c, #a8a392);
-  --border: light-dark(#171712, #4a483c);
-  --line: light-dark(#d8d0b8, #35342c);
+  --bg: light-dark(#f4f1e8, #0e0e11);
+  --bg-deep: light-dark(#eae6d6, #08080a);
+  --surface: light-dark(#fffdf6, #17171c);
+  --surface-alt: light-dark(#ede9da, #222228);
+  --surface-invert: light-dark(#101014, #f4f1e8);
+  --text: light-dark(#101014, #f4f1e8);
+  --text-invert: light-dark(#f4f1e8, #101014);
+  --dim: light-dark(#5f5c4f, #a3a093);
+  --border: light-dark(#101014, #55534a);
+  --border-strong: light-dark(#101014, #f4f1e8);
+  --line: light-dark(#d9d3bd, #2c2c33);
   --accent: #ffd02e;
-  --accent-ink: #171712;
-  --danger: light-dark(#b3261e, #ff8a80);
+  --accent-hover: #ffda54;
+  --accent-ink: #101014;
+  --danger: light-dark(#b3261e, #ff9d94);
+  --danger-bg: light-dark(#fdecea, #2b1512);
+  --ok: light-dark(#137333, #81c995);
   --radius: 10px;
-  --shadow-hard: 3px 3px 0 light-dark(#171712, #000000);
+  --radius-sm: 6px;
+  --radius-lg: 14px;
+  --shadow-hard: 4px 4px 0 light-dark(#101014, #000000);
+  --shadow-hard-sm: 2px 2px 0 light-dark(#101014, #000000);
+  --shadow-hard-lg: 6px 6px 0 light-dark(#101014, #000000);
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-alt);
   --space-muted: var(--dim);
@@ -44,62 +62,64 @@
   --space-accent: var(--accent);
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 @layer base {
-  body {
-    font-family: var(--font-sans);
-  }
-
-  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
-    min-height: 2rem;
-  }
-
+  html { scroll-behavior: smooth; }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
   button, a, input, select, textarea {
-    transition: transform 120ms ease, background-color 120ms ease,
-      color 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+    transition: transform 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, border-color 140ms ease, opacity 140ms ease;
   }
-
-  :focus-visible {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  ::selection {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  ::-webkit-scrollbar { width: 10px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-track { background: transparent; }
   @media (prefers-reduced-motion: reduce) {
-    button, a, input, select, textarea {
-      transition: none;
-    }
+    html { scroll-behavior: auto; }
+    button, a, input, select, textarea { transition: none; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
   }
 }
 
 @layer components {
   .btn-hard {
     border: 1.5px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-hard-sm);
+  }
+  .btn-hard:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-hard); }
+  .btn-hard:active { transform: translate(2px, 2px); box-shadow: 0 0 0 light-dark(#101014, #000); }
+  .panel {
+    border: 2px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
     box-shadow: var(--shadow-hard);
   }
-  .btn-hard:hover {
-    transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 light-dark(#171712, #000000);
-  }
-  .btn-hard:active {
-    transform: translate(2px, 2px);
-    box-shadow: 1px 1px 0 light-dark(#171712, #000000);
-  }
+  .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
   @media (prefers-reduced-motion: reduce) {
-    .btn-hard:hover, .btn-hard:active {
-      transform: none;
-    }
+    .btn-hard:hover, .btn-hard:active { transform: none; }
   }
+}
+
+@keyframes og-sheet-in {
+  from { opacity: 0; transform: translateY(18px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes og-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes og-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.og-sheet { animation: og-sheet-in 220ms cubic-bezier(.2,.9,.25,1) both; }
+.og-fade { animation: og-fade-in 260ms ease both; }
+.og-ticker-track { animation: og-ticker 28s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .og-sheet, .og-fade, .og-ticker-track { animation: none; }
 }

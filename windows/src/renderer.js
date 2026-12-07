@@ -4,6 +4,15 @@ let state = { accounts: [], activeAccountId: null, theme: 'dark', services: [] }
 
 const listEl = document.getElementById('accountList');
 const serviceSelect = document.getElementById('serviceSelect');
+const ledgerAccounts = document.getElementById('ledgerAccounts');
+const ledgerServices = document.getElementById('ledgerServices');
+const ledgerFavs = document.getElementById('ledgerFavs');
+const marqueeTrack = document.getElementById('marqueeTrack');
+const filterChipsEl = document.getElementById('filterChips');
+// Filter daftar akun: 'all' | 'fav' | serviceId. Bukan pencarian teks.
+let filter = 'all';
+
+function pad2(n) { return String(n).padStart(2, '0'); }
 const pageTitle = document.getElementById('pageTitle');
 const serviceTag = document.getElementById('serviceTag');
 const backBtn = document.getElementById('backBtn');
@@ -57,9 +66,109 @@ function renderSticker() {
   serviceTag.textContent = serviceOf(active).name;
 }
 
+function renderLedger() {
+  const servicesInUse = state.services.filter(
+    (s) => state.accounts.some((a) => a.serviceId === s.id),
+  ).length;
+  ledgerAccounts.textContent = pad2(state.accounts.length);
+  ledgerServices.textContent = pad2(servicesInUse);
+  ledgerFavs.textContent = pad2(state.accounts.filter((a) => a.favorite).length);
+}
+
+function renderMarquee() {
+  // Dua salinan isi yang sama supaya animasi translateX(-50%) berulang mulus.
+  const seq = state.services.map((s) => ({ name: s.name, color: s.color }));
+  seq.push({ name: 'Label saja, tanpa kata sandi', color: '#FFD02E' });
+  const oneCopy = seq.map((s) =>
+    '<span class="tick"><span>' + s.name + '</span>' +
+    '<span class="dot" style="background:' + s.color + '"></span></span>',
+  ).join('');
+  marqueeTrack.innerHTML = oneCopy + oneCopy;
+}
+
+function renderChips() {
+  const favorites = state.accounts.filter((a) => a.favorite);
+  const tabs = [{ key: 'all', label: 'Semua', count: state.accounts.length }];
+  if (favorites.length) tabs.push({ key: 'fav', label: 'Favorit', count: favorites.length });
+  for (const s of state.services) {
+    const n = state.accounts.filter((a) => a.serviceId === s.id).length;
+    if (n) tabs.push({ key: s.id, label: s.name, count: n });
+  }
+  if (filter !== 'all' && filter !== 'fav' && !tabs.some((t) => t.key === filter)) filter = 'all';
+  filterChipsEl.innerHTML = '';
+  for (const tab of tabs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'filterChip' + (filter === tab.key ? ' active' : '');
+    btn.setAttribute('aria-pressed', filter === tab.key ? 'true' : 'false');
+    btn.innerHTML = '';
+    const label = document.createElement('span');
+    label.textContent = (tab.key === 'fav' ? '★ ' : '') + tab.label;
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = pad2(tab.count);
+    btn.append(label, count);
+    btn.addEventListener('click', () => { filter = tab.key; render(); });
+    filterChipsEl.appendChild(btn);
+  }
+}
+
+function buildAccountRow(account, service, idx) {
+  const row = document.createElement('div');
+  row.className = 'account' + (account.id === state.activeAccountId ? ' active' : '');
+  row.title = 'Ctrl+' + idx;
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+
+  const rail = document.createElement('span');
+  rail.className = 'rail';
+  rail.style.background = service.color;
+
+  const badge = document.createElement('span');
+  badge.className = 'numBadge';
+  badge.textContent = pad2(idx);
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = account.name;
+  const hint = document.createElement('div');
+  hint.className = 'hint';
+  hint.textContent = 'Ctrl+' + idx + ' - ' + service.name;
+  meta.append(name, hint);
+
+  const renameBtn = document.createElement('button');
+  renameBtn.className = 'iconBtn';
+  renameBtn.innerHTML = ICON.pencil;
+  renameBtn.title = 'Ganti nama';
+  renameBtn.setAttribute('aria-label', 'Ganti nama akun ' + account.name);
+  renameBtn.addEventListener('click', (e) => { e.stopPropagation(); openNameModal('rename', account); });
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'iconBtn danger';
+  delBtn.innerHTML = ICON.trash;
+  delBtn.title = 'Hapus akun';
+  delBtn.setAttribute('aria-label', 'Hapus akun ' + account.name);
+  delBtn.addEventListener('click', (e) => { e.stopPropagation(); openDeleteModal(account); });
+
+  row.append(rail, badge, meta, renameBtn, delBtn);
+  row.addEventListener('click', () => window.api.switchAccount(account.id));
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      window.api.switchAccount(account.id);
+    }
+  });
+  return row;
+}
+
 function render() {
   applyTheme();
   renderSticker();
+  renderLedger();
+  renderMarquee();
+  renderChips();
   const currentService = serviceSelect.value;
   serviceSelect.innerHTML = '';
   for (const s of state.services) {
@@ -78,10 +187,49 @@ function render() {
     listEl.appendChild(div);
     return;
   }
+  // Urutan nomor tampil mengikuti urutan render (band favorit dulu, lalu
+  // panel layanan), sama seperti sebelumnya: nomor dihitung dari daftar
+  // yang tampil, bukan dari urutan simpan.
   let globalIndex = 0;
+  const nextIndex = () => { globalIndex += 1; return globalIndex; };
+  const matchesFilter = (account) =>
+    filter === 'all' || (filter === 'fav' ? !!account.favorite : account.serviceId === filter);
+
+  // The Breakout: favorit tampil sekali, di band gelap "Saklar utama",
+  // dan tidak diulang lagi di panel layanannya (sidebar sempit).
+  const favorites = state.accounts.filter((a) => a.favorite && matchesFilter(a));
+  if (favorites.length) {
+    const band = document.createElement('section');
+    band.id = 'favBand';
+    band.setAttribute('aria-label', 'Akun favorit');
+    const head = document.createElement('div');
+    head.className = 'favHead';
+    const h2 = document.createElement('h2');
+    h2.textContent = '★ Saklar utama';
+    const tag = document.createElement('span');
+    tag.className = 'countTag';
+    tag.textContent = pad2(favorites.length) + ' favorit';
+    head.append(h2, tag);
+    band.appendChild(head);
+    for (const account of favorites) {
+      band.appendChild(buildAccountRow(account, serviceOf(account), nextIndex()));
+    }
+    listEl.appendChild(band);
+  }
+
+  let shown = favorites.length;
   for (const service of state.services) {
-    const accounts = state.accounts.filter((a) => a.serviceId === service.id);
+    if (filter !== 'all' && filter !== 'fav' && filter !== service.id) continue;
+    // Favorit sudah tampil di band; panel hanya berisi akun non-favorit.
+    const accounts = state.accounts.filter((a) => a.serviceId === service.id && !a.favorite);
     if (!accounts.length) continue;
+    shown += accounts.length;
+    const panel = document.createElement('section');
+    panel.className = 'servicePanel';
+    panel.setAttribute('aria-label', 'Layanan ' + service.name);
+    const rule = document.createElement('div');
+    rule.className = 'panelRule';
+    rule.style.background = service.color;
     const head = document.createElement('div');
     head.className = 'groupHead';
     const chip = document.createElement('span');
@@ -90,59 +238,23 @@ function render() {
     const title = document.createElement('span');
     title.className = 'groupTitle';
     title.textContent = service.name;
-    head.append(chip, title);
-    listEl.appendChild(head);
+    const tag = document.createElement('span');
+    tag.className = 'countTag';
+    // Jumlah akun layanan ini seluruhnya (termasuk favorit yang tampil di
+    // band atas), sama seperti StickerTag panel layanan di web v2.
+    tag.textContent = pad2(state.accounts.filter((a) => a.serviceId === service.id).length) + ' akun';
+    head.append(chip, title, tag);
+    panel.append(rule, head);
     for (const account of accounts) {
-      globalIndex += 1;
-      const idx = globalIndex;
-      const row = document.createElement('div');
-      row.className = 'account' + (account.id === state.activeAccountId ? ' active' : '');
-      row.title = 'Ctrl+' + idx;
-      row.tabIndex = 0;
-      row.setAttribute('role', 'button');
-
-      const rail = document.createElement('span');
-      rail.className = 'rail';
-      rail.style.background = service.color;
-
-      const badge = document.createElement('span');
-      badge.className = 'numBadge';
-      badge.textContent = String(idx).padStart(2, '0');
-
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      const name = document.createElement('div');
-      name.className = 'name';
-      name.textContent = account.name;
-      const hint = document.createElement('div');
-      hint.className = 'hint';
-      hint.textContent = 'Ctrl+' + idx + ' - ' + service.name;
-      meta.append(name, hint);
-
-      const renameBtn = document.createElement('button');
-      renameBtn.className = 'iconBtn';
-      renameBtn.innerHTML = ICON.pencil;
-      renameBtn.title = 'Ganti nama';
-      renameBtn.setAttribute('aria-label', 'Ganti nama akun ' + account.name);
-      renameBtn.addEventListener('click', (e) => { e.stopPropagation(); openNameModal('rename', account); });
-
-      const delBtn = document.createElement('button');
-      delBtn.className = 'iconBtn danger';
-      delBtn.innerHTML = ICON.trash;
-      delBtn.title = 'Hapus akun';
-      delBtn.setAttribute('aria-label', 'Hapus akun ' + account.name);
-      delBtn.addEventListener('click', (e) => { e.stopPropagation(); openDeleteModal(account); });
-
-      row.append(rail, badge, meta, renameBtn, delBtn);
-      row.addEventListener('click', () => window.api.switchAccount(account.id));
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          window.api.switchAccount(account.id);
-        }
-      });
-      listEl.appendChild(row);
+      panel.appendChild(buildAccountRow(account, service, nextIndex()));
     }
+    listEl.appendChild(panel);
+  }
+  if (!shown) {
+    const div = document.createElement('div');
+    div.id = 'emptyList';
+    div.textContent = 'Tidak ada yang cocok dengan filter ini.';
+    listEl.appendChild(div);
   }
 }
 
@@ -205,6 +317,20 @@ document.getElementById('delOk').addEventListener('click', async () => {
   delOverlay.classList.remove('show');
   deleteTarget = null;
 });
+
+// Escape menutup dialog; klik backdrop (bukan modalnya) juga menutupnya.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; }
+});
+for (const overlay of [nameOverlay, delOverlay]) {
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) {
+      overlay.classList.remove('show');
+      if (overlay === nameOverlay) nameMode = null;
+      else deleteTarget = null;
+    }
+  });
+}
 
 backBtn.innerHTML = ICON.back;
 fwdBtn.innerHTML = ICON.forward;

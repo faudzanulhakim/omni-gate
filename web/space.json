@@ -1,5 +1,5 @@
 {
-  "description": "A web app for managing multiple accounts across AI services such as Muse, ChatGPT, and Gemini from a single access point. It lets the user register, label, organize, and open their many accounts for each service in one place.",
+  "description": "Omni-Gate web: one access point for many accounts across AI services (Muse, ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, Grok). Register, label, organize, and open accounts in one place, with file-based cross-platform sync (omni-gate-sync.json) shared with the Windows and Android apps.",
   "entry": "client/dist/index.html",
   "managedCronJobs": [],
   "name": "Multi AI Akun",
