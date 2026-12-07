@@ -9,7 +9,7 @@ const {
   newSyncId, nowIso, customServiceKey, isCustomServiceKey,
 } = require('./sync');
 
-const SIDEBAR_W = 300;
+const SIDEBAR_W = 304; // sama dengan lebar CSS #sidebar di index.html
 const TOOLBAR_H = 52;
 
 // ---------- Penyimpanan sederhana (JSON di userData) ----------
@@ -168,6 +168,24 @@ function sendNavState() {
   });
 }
 
+// Urutan akun yang tampil di renderer (filter "Semua"): favorit dulu di
+// band "Saklar utama", lalu per layanan dalam urutan state.services,
+// akun non-favorit saja — sama persis dengan penomoran badge di
+// renderer.js. Dipakai Ctrl+1-9 supaya nomor yang ditekan sama dengan
+// nomor badge yang tampil. Akun yang layanannya tidak ada di daftar
+// layanan (mis. layanan custom terhapus) tidak tampil di renderer,
+// jadi tidak mendapat nomor di sini.
+function visibleAccountOrder() {
+  const accounts = store.accounts.filter((a) => !a.deletedAt);
+  const services = publicState().services;
+  const favorites = accounts.filter((a) => a.favorite);
+  const rest = [];
+  for (const service of services) {
+    rest.push(...accounts.filter((a) => a.serviceId === service.id && !a.favorite));
+  }
+  return [...favorites, ...rest];
+}
+
 function attachShortcutHandler(webContents) {
   webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -175,7 +193,7 @@ function attachShortcutHandler(webContents) {
     const n = parseInt(input.key, 10);
     if (Number.isInteger(n) && n >= 1 && n <= 9) {
       // Urutan yang sama dengan daftar yang tampil (tombstone disembunyikan).
-      const target = store.accounts.filter((a) => !a.deletedAt)[n - 1];
+      const target = visibleAccountOrder()[n - 1];
       if (target) {
         switchAccount(target.id);
         event.preventDefault();

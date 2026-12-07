@@ -119,7 +119,6 @@ Evolusi "Papan Saklar" dari web v2, di-port ke Windows tanpa mengubah
   (Electron, tanpa link preview), `no-motion` di renderer.js false
   positive (transisi ada di CSS index.html). Skor 22 di atas ambang
   ship-gate 10; gate penuh (render Electron) belum dijalankan.
-- Catatan: `SIDEBAR_W = 300` di main.js vs lebar CSS sidebar 304px
-  (mismatch lama, dibiarkan); penomoran Ctrl+N (urutan simpan di
-  main.js) vs nomor badge (urutan render, band favorit dulu) sudah
-  bisa berbeda sejak sebelum port dan tidak diubah di sini.
+- Diperbaiki: `SIDEBAR_W` di main.js disamakan ke 304px (lebar CSS sidebar),
+  dan penomoran Ctrl+N sekarang mengikuti urutan render yang sama dengan
+  nomor badge (favorit dulu, lalu per layanan) lewat `visibleAccountOrder()`.
