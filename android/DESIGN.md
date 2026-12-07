@@ -74,3 +74,54 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 - Layanan custom kini didukung (disimpan di SharedPreferences,
   tampil sebagai kartu seperti layanan bawaan). Spesifikasi lengkap:
   `docs/SYNC.md`.
+
+## Control Deck v2 (2026-12-07, slopbane pass)
+
+Evolusi "Papan Saklar" dari web v2, diterjemahkan ke UI native di
+`MainActivity.kt` (UI programatik). Logika sesi/profil WebView,
+`Sync.kt`, dan skema SharedPreferences tidak diubah.
+
+- Token v2: paper #F4F1E8, surface #FFFDF6, ink #101014, dim #5F5C4F,
+  line #D9D3BD (terang); #0E0E11 / #17171C / #F4F1E8 / #A3A093 /
+  #2C2C33 (gelap). Kuning sinyal #FFD02E satu-satunya warna aksi.
+- Hard Offset tanpa blur/glow: `hardOffsetDrawable()` — lapis tinta
+  di belakang panel/tombol via `LayerDrawable` (offset 4dp panel,
+  2dp tombol), bukan elevation. Panel radius 14, stroke 2dp,
+  offset 4dp; tombol radius 6, offset 2dp, saat ditekan offset
+  hilang (efek "masuk").
+- Radii hanya 6/10/14dp; tipografi `sans-serif-black` untuk judul,
+  `Typeface.MONOSPACE` tebal + letter-spacing untuk angka/label
+  (typeface sistem, tanpa font baru).
+- Ledger Line: 3 sel — total akun / total layanan / akun favorit
+  (tombstone dikecualikan), sel pertama berisi aksen kuning.
+- Marquee Band: strip nama layanan mono uppercase di band tinta,
+  scroll horizontal (animasi marquee sengaja diganti strip statis —
+  ticker berat dan tidak esensial di HP; web sendiri mematikannya
+  di `prefers-reduced-motion`).
+- The Breakout: akun favorit sebagai band gelap terbalik
+  "★ SAKLAR UTAMA" dengan tombol Buka per akun; tidak tampil bila
+  belum ada favorit (favorit diatur dari web/Windows via sync,
+  karena toggle favorit belum ada di UI Android).
+- Kartu layanan: aturan atas warna brand 5dp, kotak identitas
+  brand dipertahankan, Sticker Tag "N AKUN" kuning miring -2deg,
+  layout tetap 1 kolom penuh lebar.
+- Chip filter: HorizontalScrollView — "Semua (n)" + satu chip per
+  layanan dengan jumlah akun; chip aktif kuning; tap memfilter
+  kartu yang tampil.
+- Tombol tambah akun menonjol: tombol aksen penuh lebar
+  "+ Tambah Akun" → dialog pilih layanan → bottom-sheet tambah
+  akun (`showBottomSheet()`: sheet bawah, sudut atas 14dp, drag
+  handle). Dialog hapus & ringkasan import tetap `AlertDialog`
+  di tengah (konfirmasi destruktif/informasi).
+- Sengaja tidak di-port: grid 2 kolom / hero split ≥1024px (layar
+  HP 1 kolom), Ctrl/Cmd+K dan salin login-hint (shortcut keyboard
+  desktop; loginHint di Android hanya disimpan untuk round-trip
+  sync, tidak ditampilkan), font IBM Plex (tidak diunduh).
+- Detector slopbane (Rust binary) pada MainActivity.kt: 29/100,
+  0 hard, 5 purpose, 1 quality, 1 advisory — dengan catatan jujur:
+  detector dirancang untuk file web, jadi ini bukan gate yang
+  sahih untuk Kotlin; semua aturan yang kena sudah ada sebelum
+  port (5x `banner-comment` pembatas seksi v1, `duplicate-block`
+  definisi layanan, `long-file` 1363 baris) dan port ini tidak
+  menambah temuan baru. Deep scan / ship gate / render check tidak
+  dijalankan (dirancang untuk web, tidak berlaku untuk native).

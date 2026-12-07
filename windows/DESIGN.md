@@ -74,3 +74,52 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 - Layanan custom kini didukung (disimpan di store, disintesis jadi
   ServiceDef dari URL-nya) supaya akun custom dari web/Android bisa
   dibuka di sini. Spesifikasi lengkap: `docs/SYNC.md`.
+
+## Control Deck v2 (2026-12-07, slopbane pass)
+
+Evolusi "Papan Saklar" dari web v2, di-port ke Windows tanpa mengubah
+`main.js` (partisi sesi, tracker blocker, allowlist, IPC sync utuh).
+
+- Token v2: ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E
+  satu-satunya warna aksi; tema gelap #0E0E11 / #17171C, aksen tetap
+  kuning. Hard offset shadows saja (2/4/6px, tanpa blur/glow/gradasi),
+  radii hanya 6/10/14. Space Grotesk display + JetBrains Mono angka/
+  label (keduanya sudah di-bundle di `src/fonts/`).
+- Ledger Line: `<dl id="ledger">` 3 sel di sidebar — Akun / Layanan
+  terpakai / Favorit, sel pertama berisi aksen.
+- The Breakout: akun favorit dirender sekali di band gelap #101014
+  "★ Saklar utama" + Sticker Tag jumlah (tidak diduplikasi di panel,
+  supaya penomoran Ctrl+N tetap unik).
+- Panel layanan: kartu border 2px ink, radius 14, hard shadow, garis
+  atas warna brand 5px + kotak identitas + Sticker Tag jumlah akun
+  miring -2deg.
+- Marquee Band: strip ticker nama layanan di bawah brand (animasi
+  28s linear, dimatikan total di `prefers-reduced-motion`).
+- Filter chip: "Semua / ★ Favorit / per layanan (dengan jumlah)",
+  scroll horizontal, chip aktif ink + hard shadow; memengaruhi band
+  dan panel.
+- Dialog: border ink 2px, radius 14, hard shadow 6px, tetap centered
+  (desktop); baru: Escape dan klik backdrop menutup dialog.
+- Sengaja tidak di-port: grid 2 kolom panel (sidebar hanya 304px,
+  panel kanan ditempati WebContentsView), hero besar, pencarian teks
+  + Ctrl+K (tidak ada search box; filter chip menutupi kebutuhan),
+  toggle favorit per akun (tidak ada IPC `toggle-favorite` — favorit
+  masuk lewat import sync dari web), tombol "Tambah layanan" dan
+  copy-login-hint (keduanya memang tidak ditampilkan di UI Windows).
+- `windows/index.html` (root) adalah duplikat byte-identik dari
+  `src/index.html`; yang di-load app adalah `src/index.html`
+  (`main.js` memuat `path.join(__dirname, 'index.html')`). Keduanya
+  dijaga tetap sama supaya tidak drift.
+- Detector slopbane (Rust + Python, hasil identik) pada file UI yang
+  berubah: 22/100, 0 hard, 0 quality, 2 purpose + 12 advisory
+  (web v2: 19/100). Sisa temuan terjustifikasi: `side-tab` x2 adalah
+  false positive (pembatas ink sidebar dan divider Ledger Line),
+  `marquee` x9 + `infinite-animation` adalah Marquee Band (signature
+  move yang dideklarasikan), `missing-og-image` tidak relevan
+  (Electron, tanpa link preview), `no-motion` di renderer.js false
+  positive (transisi ada di CSS index.html). Skor 22 di atas ambang
+  ship-gate 10; gate penuh (render Electron) belum dijalankan.
+- Catatan: `SIDEBAR_W = 300` di main.js vs lebar CSS sidebar 304px
+  (mismatch lama, dibiarkan); penomoran Ctrl+N (urutan simpan di
+  main.js) vs nomor badge (urutan render, band favorit dulu) sudah
+  bisa berbeda sejak sebelum port dan tidak diubah di sini.

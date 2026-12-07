@@ -66,6 +66,37 @@ Prasyarat: JDK 17/21 + Android SDK (platform 35).
 - Android: profil WebView per akun, lastUrl per akun, upload file,
   popup login, tema tersimpan.
 
+## UI Control Deck v2 (2026-12-07, slopbane pass)
+
+Identitas "Papan Saklar" berevolusi jadi Control Deck di ketiga
+platform: ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E
+satu-satunya warna aksi, hard offset shadows saja (tanpa blur/glow/
+gradasi), radii hanya 6/10/14, display extrabold + mono untuk
+angka/label. Warna brand layanan hanya sebagai kotak identitas dan
+garis atas 5px per panel/kartu.
+
+- Web: hero ledger, strip marquee, band favorit "Saklar utama",
+  grid panel 2 kolom, chip filter, tombol tambah melayang, dialog
+  bottom-sheet di HP, Ctrl/Cmd+K, salin petunjuk login. Detector
+  slopbane 19/100, 0 hard. Detail: `web/DATA-PLAN.md` bagian
+  "UI upgrade v2".
+- Windows: ledger 3 sel di sidebar, band favorit gelap, panel
+  layanan 1 kolom (sidebar 304px), chip filter, marquee, dialog
+  centered + Escape/backdrop menutup. Detector 22/100, 0 hard.
+  Detail: `windows/DESIGN.md` bagian "Control Deck v2".
+- Android: ledger 3 sel, band favorit gelap, kartu layanan 1 kolom
+  dengan strip brand 5dp, chip filter, bottom-sheet tambah/ganti
+  nama, marquee sebagai strip scroll statis. Detector 29/100 pada
+  MainActivity.kt, 0 hard (catatan: detector dirancang untuk web,
+  bukan gate sahih untuk Kotlin). Detail: `android/DESIGN.md`
+  bagian "Control Deck v2".
+
+Yang sengaja tidak di-port lintas platform: grid 2 kolom dan hero
+besar di Windows (panel kanan ditempati WebContentsView), toggle
+favorit per akun di Windows/Android (favorit masuk lewat import
+sync dari web), dan animasi marquee di Android (diganti strip
+scroll statis).
+
 ## Sinkronisasi antar platform (v1)
 
 File-based, offline-first, tanpa server/cloud — lihat

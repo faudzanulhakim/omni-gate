@@ -344,7 +344,7 @@ homeBtn.addEventListener('click', () => window.api.nav('home'));
 extBtn.addEventListener('click', () => window.api.nav('external'));
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
 
-// ---------- Sinkronisasi (Omni-Gate Sync v1, file-based) ----------
+// Sinkronisasi (Omni-Gate Sync v1, file-based)
 // Akun custom tampil dikelompokkan di bawah layanan custom-nya lewat
 // render() yang sudah mengikuti state.services (termasuk layanan custom
 // yang dikirim main.js); tidak ada perubahan render daftar akun di sini.

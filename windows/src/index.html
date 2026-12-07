@@ -38,14 +38,14 @@
     --surface-invert: #F4F1E8; --text-invert: #101014;
     --line: #2C2C33; --border: #55534A;
     --text: #F4F1E8; --muted: #A3A093;
-    --danger: #FF9D94; --shadow-ink: #000000;
+    --danger: #FF9D94; --on-danger: #101014; --shadow-ink: #000000;
   }
   body.light {
     --bg: #F4F1E8; --bg-deep: #EAE6D6; --panel: #FFFDF6; --surface-alt: #EDE9DA;
     --surface-invert: #101014; --text-invert: #F4F1E8;
     --line: #D9D3BD; --border: #101014;
     --text: #101014; --muted: #5F5C4F;
-    --danger: #B3261E; --shadow-ink: #101014;
+    --danger: #B3261E; --on-danger: #F4F1E8; --shadow-ink: #101014;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -66,7 +66,7 @@
   }
   #brand { padding: 16px 16px 12px; }
   #brand h1 {
-    font-family: var(--font-display); font-size: 20px; font-weight: 800;
+    font-family: var(--font-display); font-size: 22px; font-weight: 800;
     letter-spacing: -0.02em; line-height: 1.1;
   }
   #brand p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
@@ -80,7 +80,7 @@
   }
   #marqueeTrack {
     display: flex; width: max-content; align-items: center; gap: 24px; padding-right: 24px;
-    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
     text-transform: uppercase; letter-spacing: 0.14em; white-space: nowrap;
     animation: og-ticker 28s linear infinite;
   }
@@ -102,7 +102,7 @@
     font-family: var(--font-mono); font-size: 22px; font-weight: 700; line-height: 1;
   }
   #ledger .ledgerLabel {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
     text-transform: uppercase; letter-spacing: 0.08em; margin-top: 5px;
   }
   #ledger > div:not(:first-child) .ledgerLabel { color: var(--muted); }
@@ -124,11 +124,11 @@
     flex: none; display: inline-flex; align-items: center; gap: 6px;
     padding: 6px 10px; border-radius: var(--radius-sm);
     border: 1.5px solid var(--line); background: var(--panel);
-    font-size: 13px; font-weight: 600; white-space: nowrap;
+    font-size: 14px; font-weight: 600; white-space: nowrap;
     transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
   .filterChip:hover { border-color: var(--border); }
-  .filterChip .count { font-family: var(--font-mono); font-size: 11px; opacity: 0.8; }
+  .filterChip .count { font-family: var(--font-mono); font-size: 12px; opacity: 0.8; }
   .filterChip.active {
     background: var(--text); color: var(--bg); border-color: var(--border);
     box-shadow: var(--shadow-hard-sm);
@@ -143,7 +143,7 @@
     transition: transform 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease, box-shadow 140ms ease;
   }
   #addBtn:hover { background: var(--accent-hover); transform: translate(-1px, -1px); }
-  #addBtn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--shadow-ink); }
+  #addBtn:active { transform: translate(2px, 2px); box-shadow: none; }
   #addBtn svg { flex: none; }
 
   #accountList { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
@@ -160,7 +160,7 @@
   .groupHead { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
   .chip { width: 12px; height: 12px; border-radius: 2px; flex: none; }
   .groupTitle {
-    font-family: var(--font-display); font-size: 15px; font-weight: 800;
+    font-family: var(--font-display); font-size: 16px; font-weight: 800;
     letter-spacing: -0.01em; flex: 1; min-width: 0; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
@@ -168,7 +168,7 @@
   .countTag {
     background: var(--accent); color: var(--accent-ink);
     border: 2px solid var(--border); border-radius: var(--radius-sm);
-    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700;
     padding: 2px 6px; transform: rotate(-2deg); white-space: nowrap; flex: none;
   }
   .account {
@@ -180,7 +180,7 @@
   .servicePanel .account { margin: 0 4px; }
   .servicePanel .account:last-child { border-bottom: none; }
   .account:hover { background: var(--surface-alt); }
-  .account.active { background: var(--surface-alt); box-shadow: inset 3px 0 0 var(--accent); }
+  .account.active { background: var(--surface-alt); outline: 3px solid var(--accent); outline-offset: -3px; }
   .rail { width: 3px; flex: none; align-self: stretch; }
   .numBadge {
     width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none; align-self: center;
@@ -308,7 +308,7 @@
     color: var(--accent-ink); font-weight: 700; box-shadow: var(--shadow-hard-sm);
   }
   .btn.primary:hover { background: var(--accent-hover); }
-  .btn.danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF; font-weight: 700; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); font-weight: 700; }
   .btn.danger:hover { background: var(--danger); }
 
   @media (prefers-reduced-motion: reduce) {
