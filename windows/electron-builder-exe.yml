@@ -1,0 +1,24 @@
+appId: com.orion.multiaiakun.windows
+productName: Multi AI Akun
+copyright: Copyright © 2026 Orion
+directories:
+  output: dist-exe
+files:
+  - src/**/*
+  - package.json
+asar: true
+win:
+  target:
+    - portable
+  signAndEditExecutable: false
+portable:
+  artifactName: Multi-AI-Akun-Portable.exe
+nsis:
+  artifactName: Multi-AI-Akun-Setup.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Multi AI Akun
+  language: "1033"

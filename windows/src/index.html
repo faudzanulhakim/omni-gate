@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Multi AI Akun</title>
+<style>
+  @font-face {
+    font-family: "Space Grotesk"; /* brand: bundled display face for the Papan Saklar wordmark and headings */
+    src: url("fonts/SpaceGrotesk.woff2") format("woff2");
+    font-weight: 500 700;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "JetBrains Mono"; /* bundled mono for account numbers and shortcuts, data only */
+    src: url("fonts/JetBrainsMono.woff2") format("woff2");
+    font-weight: 500 700;
+    font-display: swap;
+  }
+  :root {
+    --bg: #101214; --panel: #1A1D20; --line: #2E3237;
+    --text: #F2F3F0; --muted: #9BA1A6;
+    --accent: #FFD02E; --accent-text: #101214; --danger: #E5484D;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-ui: "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+  }
+  body.light {
+    --bg: #F7F6F2; --panel: #FFFFFF; --line: #D9D6CC;
+    --text: #14161A; --muted: #5C625F;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-ui); font-size: 14px;
+    background: var(--bg); color: var(--text);
+    display: flex; overflow: hidden; user-select: none;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  #sidebar {
+    width: 304px; min-width: 304px; height: 100%;
+    background: var(--panel); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column;
+  }
+  #brand { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  #brand h1 { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+  #brand p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  #brand p .mono { font-family: var(--font-mono); font-size: 12px; }
+  #serviceRow { padding: 12px 16px 8px; display: flex; }
+  #serviceSelect {
+    flex: 1; padding: 8px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--bg); font-size: 14px;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  #addBtn {
+    margin: 4px 16px 12px; padding: 12px; border: 2px solid var(--accent-text);
+    border-radius: 4px; background: var(--accent); color: var(--accent-text);
+    font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform 120ms ease, background-color 120ms ease;
+  }
+  body.light #addBtn { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
+  #addBtn:hover { filter: brightness(1.06); }
+  #addBtn:active { transform: translate(2px, 2px); }
+  #addBtn svg { flex: none; }
+
+  #accountList { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+  .groupHead {
+    display: flex; align-items: center; gap: 8px; padding: 14px 4px 6px;
+  }
+  .chip {
+    width: 12px; height: 12px; border-radius: 2px; flex: none;
+  }
+  .groupTitle { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .account {
+    display: flex; align-items: stretch; gap: 8px;
+    padding: 8px 8px 8px 0; cursor: pointer; border-radius: 4px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color 120ms ease;
+  }
+  .account:hover { background: var(--line); }
+  .account.active { background: var(--line); }
+  .rail { width: 3px; flex: none; align-self: stretch; }
+  .numBadge {
+    width: 30px; height: 30px; border-radius: 4px; flex: none; align-self: center;
+    background: var(--accent); color: var(--accent-text);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 14px; font-weight: 700;
+  }
+  .account .meta { flex: 1; min-width: 0; align-self: center; }
+  .account .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .account .hint { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
+  .iconBtn {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    cursor: pointer; padding: 8px; border-radius: 4px; align-self: center;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+  }
+  .account:hover .iconBtn, .account:focus-within .iconBtn { opacity: 1; }
+  .iconBtn:hover { color: var(--text); background: var(--bg); }
+  .iconBtn.danger:hover { color: var(--danger); }
+  #emptyList { color: var(--muted); font-size: 14px; padding: 12px 4px; line-height: 1.6; }
+  #footer { padding: 12px 16px; border-top: 1px solid var(--line); }
+  #syncRow { display: flex; gap: 8px; margin-bottom: 8px; }
+  .syncBtn {
+    flex: 1; padding: 8px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); font-size: 14px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background-color 120ms ease;
+  }
+  .syncBtn:hover { background: var(--line); }
+  #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
+  #syncStatus:empty { display: none; }
+  #themeBtn {
+    width: 100%; padding: 8px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); font-size: 14px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background-color 120ms ease;
+  }
+  #themeBtn:hover { background: var(--line); }
+  #disclaimer { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #toolbar {
+    min-height: 52px; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .toolBtn {
+    border: 1px solid transparent; background: transparent; color: var(--text);
+    padding: 8px; border-radius: 4px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .toolBtn:hover { background: var(--line); }
+  .toolBtn:disabled { color: var(--muted); cursor: default; background: transparent; }
+  .sticker {
+    background: var(--accent); color: var(--accent-text);
+    border: 2px solid var(--accent-text); border-radius: 4px;
+    font-family: var(--font-display); font-size: 12px; font-weight: 700;
+    padding: 4px 8px; margin-left: 8px; transform: rotate(-2deg);
+    white-space: nowrap;
+  }
+  body.light .sticker { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
+  #pageTitle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
+  #placeholder {
+    flex: 1; display: flex; flex-direction: column; gap: 8px;
+    align-items: flex-start; justify-content: center;
+    padding: 32px; line-height: 1.6; color: var(--muted); font-size: 14px;
+  }
+  #placeholder b {
+    color: var(--text); font-family: var(--font-display);
+    font-size: 28px; font-weight: 700; line-height: 1.2;
+  }
+  #placeholder .mono { font-family: var(--font-mono); font-size: 12px; }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 20px; width: 340px;
+  }
+  body.light .modal { box-shadow: 3px 3px 0 rgba(0,0,0,0.9); }
+  .modal h2 { font-family: var(--font-display); font-size: 16px; margin-bottom: 6px; }
+  .modal p { font-size: 14px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+  .modal input {
+    width: 100%; padding: 10px; border-radius: 4px; font-size: 14px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    margin-bottom: 16px;
+  }
+  .modal .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn {
+    padding: 8px 16px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); cursor: pointer; font-size: 14px;
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+  .btn:hover { background: var(--line); }
+  .btn.primary {
+    background: var(--accent); border: 2px solid var(--accent-text);
+    color: var(--accent-text); font-weight: 700;
+  }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.primary:active { transform: translate(2px, 2px); }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF; font-weight: 700; }
+  .btn.danger:hover { background: var(--danger); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div id="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style="display:block; margin-bottom:8px"><rect x="1" y="1" width="28" height="28" rx="4" fill="#FFD02E" stroke="#101214" stroke-width="2"/><path d="M8 10h14M8 20h14" stroke="#101214" stroke-width="2.5" stroke-linecap="round"/><circle cx="19" cy="10" r="3" fill="#101214"/><circle cx="11" cy="20" r="3" fill="#101214"/></svg>
+      <h1>Multi AI Akun</h1>
+      <p>Satu aplikasi untuk semua akun AI kamu. Klik nomor akun untuk berpindah, atau tekan <span class="mono">Ctrl+1</span> sampai <span class="mono">Ctrl+9</span>.</p>
+    </div>
+    <div id="serviceRow">
+      <select id="serviceSelect" title="Layanan untuk akun baru" aria-label="Layanan untuk akun baru"></select>
+    </div>
+    <button id="addBtn"></button>
+    <div id="accountList"></div>
+    <div id="footer">
+      <div id="syncRow">
+        <button id="exportSyncBtn" class="syncBtn" title="Export sinkronisasi ke file" aria-label="Export sync"></button>
+        <button id="importSyncBtn" class="syncBtn" title="Import sinkronisasi dari file" aria-label="Import sync"></button>
+      </div>
+      <p id="syncStatus" aria-live="polite"></p>
+      <button id="themeBtn"></button>
+      <p id="disclaimer">Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.</p>
+    </div>
+  </aside>
+
+  <section id="main">
+    <div id="toolbar">
+      <button class="toolBtn" id="backBtn" title="Kembali" aria-label="Kembali"></button>
+      <button class="toolBtn" id="fwdBtn" title="Maju" aria-label="Maju"></button>
+      <button class="toolBtn" id="reloadBtn" title="Muat ulang" aria-label="Muat ulang"></button>
+      <button class="toolBtn" id="homeBtn" title="Beranda layanan" aria-label="Beranda layanan"></button>
+      <button class="toolBtn" id="extBtn" title="Buka di browser bawaan" aria-label="Buka di browser bawaan"></button>
+      <span id="serviceTag" class="sticker" hidden></span>
+      <span id="pageTitle"></span>
+    </div>
+    <div id="placeholder">
+      <b>Belum ada akun yang dibuka</b>
+      <span>Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
+      <span class="mono">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik</span>
+    </div>
+  </section>
+
+  <div class="overlay" id="nameOverlay">
+    <div class="modal">
+      <h2 id="nameTitle">Tambah akun</h2>
+      <p id="nameSub"></p>
+      <input id="nameInput" type="text" maxlength="60" aria-label="Nama akun">
+      <div class="row">
+        <button class="btn" id="nameCancel">Batal</button>
+        <button class="btn primary" id="nameOk">Tambah</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="delOverlay">
+    <div class="modal">
+      <h2>Hapus akun</h2>
+      <p id="delText"></p>
+      <div class="row">
+        <button class="btn" id="delCancel">Batal</button>
+        <button class="btn danger" id="delOk">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+<script src="renderer.js"></script>
+</body>
+</html>

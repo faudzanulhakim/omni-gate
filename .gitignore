@@ -1,0 +1,37 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+out/
+.space-build/
+.space-build-cvm/
+*.tsbuildinfo
+*.tsbuildinfo.*
+
+# Android
+android/.kotlin/
+android/.gradle/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+
+# Windows / Electron
+windows/dist/
+windows/*.zip
+Multi-AI-Akun-Windows.zip
+
+# Sync file — berisi label akun, jangan pernah di-commit
+omni-gate-sync.json
+*.omni-gate-sync.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Sync v1 (docs/SYNC.md): file sync berisi label + petunjuk login akun.
+# Jangan pernah commit ke repo (publik). Simpan di Drive / repo privat / USB.
+omni-gate-sync.json

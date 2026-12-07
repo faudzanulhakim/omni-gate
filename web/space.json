@@ -1,0 +1,9 @@
+{
+  "description": "A web app for managing multiple accounts across AI services such as Muse, ChatGPT, and Gemini from a single access point. It lets the user register, label, organize, and open their many accounts for each service in one place.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Multi AI Akun",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "multi-ai-akun"
+}
