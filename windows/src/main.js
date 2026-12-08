@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, session, ipcMain, shell, Menu, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, ipcMain, shell, Menu, dialog, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { SERVICES, serviceById, hostAllowed } = require('./services');
@@ -451,6 +451,17 @@ function ensureActiveAccount() {
   return true;
 }
 
+// The theme toggle must reach the account webviews too, not just the app's
+// own sidebar/toolbar: nativeTheme.themeSource drives the
+// prefers-color-scheme media query in every renderer, so sites set to
+// follow the system theme (ChatGPT, Gemini, ...) switch with the toggle.
+// Sites locked to Light/Dark in their own settings keep their own choice.
+function applyNativeTheme() {
+  try {
+    nativeTheme.themeSource = store.theme === 'dark' ? 'dark' : 'light';
+  } catch { /* themeSource unavailable on this platform */ }
+}
+
 function registerIpc() {
   ipcMain.handle('get-state', () => publicState());
 
@@ -572,6 +583,7 @@ function registerIpc() {
   ipcMain.handle('set-theme', (_e, { theme }) => {
     store.theme = theme === 'light' ? 'light' : 'dark';
     saveStore();
+    applyNativeTheme();
     sendState();
   });
 
@@ -663,6 +675,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   store = loadStore();
+  applyNativeTheme();
   registerIpc();
   createWindow();
   app.on('activate', () => {
