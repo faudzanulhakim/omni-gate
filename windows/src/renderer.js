@@ -152,13 +152,15 @@ function renderSticker() {
   serviceTag.textContent = serviceOf(active).name;
 }
 
-function renderLedger() {
+// The ledger counts what the list is currently showing, so a provider
+// filter shows that provider's numbers — not the totals of all providers.
+function renderLedger(visible) {
   const servicesInUse = state.services.filter(
-    (s) => state.accounts.some((a) => a.serviceId === s.id),
+    (s) => visible.some((a) => a.serviceId === s.id),
   ).length;
-  ledgerAccounts.textContent = pad2(state.accounts.length);
+  ledgerAccounts.textContent = pad2(visible.length);
   ledgerServices.textContent = pad2(servicesInUse);
-  ledgerFavs.textContent = pad2(state.accounts.filter((a) => a.favorite).length);
+  ledgerFavs.textContent = pad2(visible.filter((a) => a.favorite).length);
 }
 
 function buildAccountRow(account, service, idx) {
@@ -214,22 +216,40 @@ function render() {
   applyStrings();
   applyTheme();
   renderSticker();
-  renderLedger();
   const currentService = serviceSelect.value;
   serviceSelect.innerHTML = '';
+  // First option: all services (the default view). Picking a provider
+  // filters the list to that provider only — an empty provider shows an
+  // empty list, never the accounts of another provider.
+  const allOpt = document.createElement('option');
+  allOpt.value = 'all';
+  allOpt.textContent = t('service.all');
+  serviceSelect.appendChild(allOpt);
   for (const s of state.services) {
     const opt = document.createElement('option');
     opt.value = s.id;
     opt.textContent = s.name;
     serviceSelect.appendChild(opt);
   }
-  if (state.services.some((s) => s.id === currentService)) serviceSelect.value = currentService;
+  const filter = (currentService === 'all' || state.services.some((s) => s.id === currentService))
+    ? (currentService || 'all') : 'all';
+  serviceSelect.value = filter;
+
+  const visible = filter === 'all'
+    ? state.accounts
+    : state.accounts.filter((a) => a.serviceId === filter);
+  renderLedger(visible);
 
   listEl.innerHTML = '';
-  if (!state.accounts.length) {
+  if (!visible.length) {
     const div = document.createElement('div');
     div.id = 'emptyList';
-    div.textContent = t('empty.noAccounts');
+    if (filter === 'all') {
+      div.textContent = t('empty.noAccounts');
+    } else {
+      const service = state.services.find((s) => s.id === filter);
+      div.textContent = t('empty.noServiceAccounts', { service: service ? service.name : filter });
+    }
     listEl.appendChild(div);
     return;
   }
@@ -241,7 +261,7 @@ function render() {
 
   // The Breakout: favorites shown once, in the dark "Main switch" band,
   // and not repeated in their service panel (narrow sidebar).
-  const favorites = state.accounts.filter((a) => a.favorite);
+  const favorites = visible.filter((a) => a.favorite);
   if (favorites.length) {
     const band = document.createElement('section');
     band.id = 'favBand';
@@ -262,8 +282,9 @@ function render() {
   }
 
   for (const service of state.services) {
+    if (filter !== 'all' && service.id !== filter) continue;
     // Favorites are already in the band; panels hold non-favorites only.
-    const accounts = state.accounts.filter((a) => a.serviceId === service.id && !a.favorite);
+    const accounts = visible.filter((a) => a.serviceId === service.id && !a.favorite);
     if (!accounts.length) continue;
     const panel = document.createElement('section');
     panel.className = 'servicePanel';
@@ -283,7 +304,7 @@ function render() {
     tag.className = 'countTag';
     // The service's total account count (including favorites shown in the
     // top band), same as the web v2 service panel StickerTag.
-    tag.textContent = t('service.count', { count: pad2(state.accounts.filter((a) => a.serviceId === service.id).length) });
+    tag.textContent = t('service.count', { count: pad2(visible.filter((a) => a.serviceId === service.id).length) });
     head.append(chip, title, tag);
     panel.append(rule, head);
     for (const account of accounts) {
@@ -305,7 +326,16 @@ function openNameModal(kind, account) {
   // this modal is visible and clickable; restored in closeNameModal().
   window.api.modalOpen(true);
   if (kind === 'add') {
-    const serviceId = serviceSelect.value || 'muse';
+    // The select is the provider filter; a new account belongs to the
+    // selected provider. When "All services" is showing, use the active
+    // account's provider (or the first service) so Add still has a target.
+    let serviceId = serviceSelect.value;
+    if (!serviceId || serviceId === 'all' || !state.services.some((s) => s.id === serviceId)) {
+      const active = state.accounts.find((a) => a.id === state.activeAccountId);
+      serviceId = (active && state.services.some((s) => s.id === active.serviceId))
+        ? active.serviceId
+        : (state.services[0] ? state.services[0].id : 'muse');
+    }
     const service = state.services.find((s) => s.id === serviceId);
     const count = state.accounts.filter((a) => a.serviceId === serviceId).length;
     nameMode = { kind: 'add', serviceId };
@@ -392,6 +422,8 @@ zoomInBtn.addEventListener('click', async () => { const r = await window.api.zoo
 zoomLabel.addEventListener('click', async () => { const r = await window.api.zoom('reset'); if (r) renderZoom(r.factor, r.hasView); });
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
 langBtn.addEventListener('click', () => window.api.setLocale(state.locale === 'id' ? 'en' : 'id'));
+// Picking a provider filters the account list to that provider only.
+serviceSelect.addEventListener('change', render);
 
 // Download status — honest feedback, not an empty window / silent download:
 // file name at start, percent + MB while running, and the final result
