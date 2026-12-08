@@ -108,6 +108,8 @@ function applyStrings() {
   addBtn.innerHTML = ICON.plus + '<span>' + t('add.addAccount') + '</span>';
   exportSyncBtn.title = t('export.title');
   exportSyncBtn.setAttribute('aria-label', t('export.title'));
+  dlPopClose.title = t('dl.close');
+  dlPopClose.setAttribute('aria-label', t('dl.close'));
   importSyncBtn.title = t('import.title');
   importSyncBtn.setAttribute('aria-label', t('import.title'));
   themeBtn.title = t('theme.title');
@@ -427,36 +429,85 @@ serviceSelect.addEventListener('change', render);
 
 // Download status — honest feedback, not an empty window / silent download:
 // file name at start, percent + MB while running, and the final result
-// (saved in the Downloads folder / failed). Hides itself 8s after finishing.
+// (saved in the Downloads folder / failed). Shown in the footer line AND
+// in a floating popup card in the sidebar (spinning ring + animated
+// striped bar while running, check/cross when done). Both hide themselves
+// 8s after finishing, or immediately via the popup close button.
 const dlWrap = document.getElementById('dlWrap');
 const dlStatus = document.getElementById('dlStatus');
 const dlFill = document.getElementById('dlFill');
+const dlPopup = document.getElementById('dlPopup');
+const dlPopRing = document.getElementById('dlPopRing');
+const dlPopStatus = document.getElementById('dlPopStatus');
+const dlPopFill = document.getElementById('dlPopFill');
+const dlPopMeta = document.getElementById('dlPopMeta');
+const dlPopClose = document.getElementById('dlPopClose');
 let dlHideTimer = null;
 function fmtMB(n) { return (n / 1048576).toFixed(1) + ' MB'; }
-window.api.onDownload((d) => {
+dlPopClose.addEventListener('click', () => {
+  clearTimeout(dlHideTimer);
+  dlPopup.hidden = true;
+  dlWrap.hidden = true;
+});
+// Named top-level function (not an inline callback) so it can be driven
+// from the dev console / CDP for testing: window.handleDownloadEvent({...}).
+function handleDownloadEvent(d) {
   if (!d) return;
   clearTimeout(dlHideTimer);
   dlWrap.hidden = false;
+  dlPopup.hidden = false;
   if (d.type === 'started') {
-    dlStatus.textContent = t('dl.started', { file: d.filename });
+    // Restart the pop-in animation on every new download.
+    dlPopup.classList.remove('show');
+    void dlPopup.offsetWidth;
+    dlPopup.classList.add('show');
+    const text = t('dl.started', { file: d.filename });
+    dlStatus.textContent = text;
+    dlPopStatus.textContent = text;
+    dlPopMeta.textContent = '';
     dlFill.style.width = '0%';
+    dlPopFill.style.width = '0%';
+    dlPopFill.classList.add('busy');
+    dlPopRing.className = '';
+    dlPopRing.textContent = '';
   } else if (d.type === 'progress') {
     const pct = d.total > 0 ? Math.round((d.received / d.total) * 100) : 0;
-    dlStatus.textContent = t('dl.progress', {
+    const text = t('dl.progress', {
       file: d.filename, pct, received: fmtMB(d.received), total: fmtMB(d.total),
     });
+    dlStatus.textContent = text;
+    dlPopStatus.textContent = text;
+    dlPopMeta.textContent = pct + '% · ' + fmtMB(d.received) + ' / ' + fmtMB(d.total);
     dlFill.style.width = pct + '%';
+    dlPopFill.style.width = pct + '%';
+    dlPopFill.classList.add('busy');
+    dlPopRing.className = '';
+    dlPopRing.textContent = '';
   } else if (d.type === 'done') {
+    dlPopFill.classList.remove('busy');
     if (d.state === 'completed') {
-      dlStatus.textContent = t('dl.done', { file: d.filename });
+      const text = t('dl.done', { file: d.filename });
+      dlStatus.textContent = text;
+      dlPopStatus.textContent = text;
+      dlPopMeta.textContent = '';
       dlFill.style.width = '100%';
+      dlPopFill.style.width = '100%';
+      dlPopRing.className = 'done';
+      dlPopRing.textContent = '✓';
     } else {
-      dlStatus.textContent = t('dl.failed', { file: d.filename, state: d.state });
+      const text = t('dl.failed', { file: d.filename, state: d.state });
+      dlStatus.textContent = text;
+      dlPopStatus.textContent = text;
+      dlPopMeta.textContent = '';
       dlFill.style.width = '0%';
+      dlPopFill.style.width = '0%';
+      dlPopRing.className = 'failed';
+      dlPopRing.textContent = '✕';
     }
-    dlHideTimer = setTimeout(() => { dlWrap.hidden = true; }, 8000);
+    dlHideTimer = setTimeout(() => { dlWrap.hidden = true; dlPopup.hidden = true; }, 8000);
   }
-});
+}
+window.api.onDownload(handleDownloadEvent);
 
 // Sync (Omni-Gate Sync v1, file-based)
 // Custom accounts are grouped under their custom service by render(),

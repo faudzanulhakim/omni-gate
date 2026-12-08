@@ -62,7 +62,7 @@
   #sidebar {
     width: 304px; min-width: 304px; height: 100%;
     background: var(--panel); border-right: 2px solid var(--border);
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; position: relative;
   }
   #brand { padding: 16px 16px 12px; }
   #brandLogo { width: 56px; height: 56px; border-radius: 14px; display: block; margin-bottom: 8px; }
@@ -203,6 +203,46 @@
   }
   #dlBar { height: 4px; border-radius: 999px; background: var(--line); margin-top: 6px; overflow: hidden; }
   #dlFill { height: 100%; width: 0%; background: var(--accent); transition: width 200ms ease; }
+  /* Download popup: a floating card in the sidebar with animation, shown
+     while a download runs. The account view never covers the sidebar, so
+     the popup stays visible while browsing (unlike a main-pane overlay). */
+  #dlPopup {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30;
+    background: var(--panel); border: 2px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow-hard); padding: 10px 12px;
+  }
+  #dlPopup[hidden] { display: none; }
+  #dlPopup.show { animation: dlPopIn 220ms ease-out; }
+  @keyframes dlPopIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #dlPopRow { display: flex; align-items: center; gap: 8px; }
+  #dlPopRing {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent);
+    animation: dlSpin 900ms linear infinite;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; line-height: 1;
+  }
+  @keyframes dlSpin { to { transform: rotate(360deg); } }
+  #dlPopRing.done { animation: none; border-color: #2FA36B; color: #2FA36B; }
+  #dlPopRing.failed { animation: none; border-color: var(--danger); color: var(--danger); }
+  #dlPopStatus {
+    flex: 1; min-width: 0; font-size: 12px; line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #dlPopClose {
+    flex: none; border: none; background: transparent; color: var(--muted);
+    font-size: 15px; line-height: 1; padding: 4px; border-radius: var(--radius-sm); cursor: pointer;
+  }
+  #dlPopClose:hover { color: var(--text); background: var(--surface-alt); }
+  #dlPopBar { height: 8px; border-radius: 999px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  #dlPopFill { height: 100%; width: 0%; background: var(--accent); transition: width 200ms ease; }
+  #dlPopFill.busy {
+    background-image: linear-gradient(45deg, rgba(255,255,255,.35) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.35) 50%, rgba(255,255,255,.35) 75%, transparent 75%);
+    background-size: 16px 16px; animation: dlStripes 600ms linear infinite;
+  }
+  @keyframes dlStripes { to { background-position: 16px 0; } }
+  #dlPopMeta { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: var(--font-mono); }
+  #dlPopMeta:empty { display: none; }
   #disclaimer { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 8px; }
 
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -310,6 +350,15 @@
       </div>
       <p id="syncStatus" aria-live="polite"></p>
       <p id="disclaimer">Aplikasi tidak resmi — tidak berafiliasi.</p>
+    </div>
+    <div id="dlPopup" hidden>
+      <div id="dlPopRow">
+        <span id="dlPopRing" aria-hidden="true"></span>
+        <span id="dlPopStatus" aria-live="polite"></span>
+        <button id="dlPopClose" type="button" title="Tutup" aria-label="Tutup">✕</button>
+      </div>
+      <div id="dlPopBar"><div id="dlPopFill"></div></div>
+      <p id="dlPopMeta"></p>
     </div>
   </aside>
 
