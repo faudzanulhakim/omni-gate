@@ -114,6 +114,19 @@ function installTrackerBlocker(ses, partition) {
 // ---------- Jendela utama & view per akun ----------
 let mainWindow = null;
 const views = new Map(); // accountId -> WebContentsView (tetap hidup di latar)
+const popupWindows = new Set(); // BrowserWindow popup (login/OAuth) — bukan view akun
+
+// URL yang jelas-jelas file download (bukan halaman): .exe, .apk, .zip, dsb.
+// Link seperti ini kalau dibuka sebagai popup hanya tampil putih kosong,
+// karena responsnya bukan HTML — jadi harus diunduh langsung tanpa jendela.
+const DOWNLOAD_EXTS = ['.exe', '.apk', '.msi', '.dmg', '.pkg', '.zip', '.tar.gz',
+  '.tgz', '.7z', '.rar', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+  '.mp3', '.mp4', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+function isDownloadUrl(urlString) {
+  let path = '';
+  try { path = new URL(urlString).pathname.toLowerCase(); } catch { return false; }
+  return DOWNLOAD_EXTS.some((ext) => path.endsWith(ext));
+}
 // Modal di DOM jendela utama tidak bisa tampil di atas WebContentsView
 // (view native selalu di atas konten DOM), jadi selama ada modal terbuka
 // view akun aktif disembunyikan sementara — isinya tetap hidup di latar,
@@ -223,6 +236,13 @@ function wireWebContents(wc, account) {
   wc.setWindowOpenHandler(({ url }) => {
     // Tracker: tolak diam-diam, jangan pernah diteruskan ke browser bawaan.
     if (isTrackerUrl(url)) return { action: 'deny' };
+    // Link file download (mis. .exe dari muse.ai): unduh langsung lewat sesi
+    // akun, tanpa membuka jendela popup. Popup untuk URL download hanya
+    // tampil putih kosong — itu yang terjadi saat link exe diklik di chat.
+    if (hostAllowed(service, url) && isDownloadUrl(url)) {
+      ses.downloadURL(url);
+      return { action: 'deny' };
+    }
     if (hostAllowed(service, url)) {
       // Popup login dsb. dibuka sebagai jendela sungguhan dengan sesi akun yang sama,
       // supaya alur login (OAuth) tidak putus. Jendela popup itu sendiri ikut
@@ -274,6 +294,13 @@ app.on('web-contents-created', (_event, wc) => {
     (a) => wc.session === session.fromPartition(partitionFor(a)),
   );
   if (account) wireWebContents(wc, account);
+  // Jendela popup (bukan view akun): catat supaya bisa ditutup saat
+  // download dimulai dari dalamnya — lihat handler will-download.
+  const win = BrowserWindow.fromWebContents(wc);
+  if (win && win !== mainWindow) {
+    popupWindows.add(win);
+    win.on('closed', () => popupWindows.delete(win));
+  }
 });
 
 function getOrCreateView(account) {
@@ -283,7 +310,7 @@ function getOrCreateView(account) {
   const ses = session.fromPartition(partitionFor(account));
 
   // Unduhan masuk ke folder Downloads pengguna.
-  ses.on('will-download', (event, item) => {
+  ses.on('will-download', (event, item, webContents) => {
     const downloads = app.getPath('downloads');
     let target = path.join(downloads, item.getFilename());
     let i = 1;
@@ -294,6 +321,11 @@ function getOrCreateView(account) {
       i += 1;
     }
     item.setSavePath(target);
+    // Kalau download dipicu dari jendela popup, tutup popup itu — jendela
+    // tersebut hanya akan tampil putih kosong karena download bukan halaman.
+    // Download tetap berjalan karena sesi akunnya tetap hidup.
+    const win = webContents ? BrowserWindow.fromWebContents(webContents) : null;
+    if (win && popupWindows.has(win)) win.close();
   });
 
   view = new WebContentsView({
