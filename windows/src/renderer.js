@@ -7,10 +7,6 @@ const serviceSelect = document.getElementById('serviceSelect');
 const ledgerAccounts = document.getElementById('ledgerAccounts');
 const ledgerServices = document.getElementById('ledgerServices');
 const ledgerFavs = document.getElementById('ledgerFavs');
-const marqueeTrack = document.getElementById('marqueeTrack');
-const filterChipsEl = document.getElementById('filterChips');
-// Filter daftar akun: 'all' | 'fav' | serviceId. Bukan pencarian teks.
-let filter = 'all';
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 const pageTitle = document.getElementById('pageTitle');
@@ -79,44 +75,6 @@ function renderLedger() {
   ledgerFavs.textContent = pad2(state.accounts.filter((a) => a.favorite).length);
 }
 
-function renderMarquee() {
-  // Dua salinan isi yang sama supaya animasi translateX(-50%) berulang mulus.
-  const seq = state.services.map((s) => ({ name: s.name, color: s.color }));
-  seq.push({ name: 'Label saja, tanpa kata sandi', color: '#FFD02E' });
-  const oneCopy = seq.map((s) =>
-    '<span class="tick"><span>' + s.name + '</span>' +
-    '<span class="dot" style="background:' + s.color + '"></span></span>',
-  ).join('');
-  marqueeTrack.innerHTML = oneCopy + oneCopy;
-}
-
-function renderChips() {
-  const favorites = state.accounts.filter((a) => a.favorite);
-  const tabs = [{ key: 'all', label: 'Semua', count: state.accounts.length }];
-  if (favorites.length) tabs.push({ key: 'fav', label: 'Favorit', count: favorites.length });
-  for (const s of state.services) {
-    const n = state.accounts.filter((a) => a.serviceId === s.id).length;
-    if (n) tabs.push({ key: s.id, label: s.name, count: n });
-  }
-  if (filter !== 'all' && filter !== 'fav' && !tabs.some((t) => t.key === filter)) filter = 'all';
-  filterChipsEl.innerHTML = '';
-  for (const tab of tabs) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'filterChip' + (filter === tab.key ? ' active' : '');
-    btn.setAttribute('aria-pressed', filter === tab.key ? 'true' : 'false');
-    btn.innerHTML = '';
-    const label = document.createElement('span');
-    label.textContent = (tab.key === 'fav' ? '★ ' : '') + tab.label;
-    const count = document.createElement('span');
-    count.className = 'count';
-    count.textContent = pad2(tab.count);
-    btn.append(label, count);
-    btn.addEventListener('click', () => { filter = tab.key; render(); });
-    filterChipsEl.appendChild(btn);
-  }
-}
-
 function buildAccountRow(account, service, idx) {
   const row = document.createElement('div');
   row.className = 'account' + (account.id === state.activeAccountId ? ' active' : '');
@@ -137,10 +95,9 @@ function buildAccountRow(account, service, idx) {
   const name = document.createElement('div');
   name.className = 'name';
   name.textContent = account.name;
-  const hint = document.createElement('div');
-  hint.className = 'hint';
-  hint.textContent = 'Ctrl+' + idx + ' - ' + service.name;
-  meta.append(name, hint);
+  // Baris akun minimalis: nama saja. Nomor sudah ada di badge, layanan
+  // sudah ada di kepala panel, dan Ctrl+1-9 tetap jalan seperti biasa.
+  meta.append(name);
 
   const renameBtn = document.createElement('button');
   renameBtn.className = 'iconBtn';
@@ -171,8 +128,6 @@ function render() {
   applyTheme();
   renderSticker();
   renderLedger();
-  renderMarquee();
-  renderChips();
   const currentService = serviceSelect.value;
   serviceSelect.innerHTML = '';
   for (const s of state.services) {
@@ -196,12 +151,10 @@ function render() {
   // yang tampil, bukan dari urutan simpan.
   let globalIndex = 0;
   const nextIndex = () => { globalIndex += 1; return globalIndex; };
-  const matchesFilter = (account) =>
-    filter === 'all' || (filter === 'fav' ? !!account.favorite : account.serviceId === filter);
 
   // The Breakout: favorit tampil sekali, di band gelap "Saklar utama",
   // dan tidak diulang lagi di panel layanannya (sidebar sempit).
-  const favorites = state.accounts.filter((a) => a.favorite && matchesFilter(a));
+  const favorites = state.accounts.filter((a) => a.favorite);
   if (favorites.length) {
     const band = document.createElement('section');
     band.id = 'favBand';
@@ -221,13 +174,10 @@ function render() {
     listEl.appendChild(band);
   }
 
-  let shown = favorites.length;
   for (const service of state.services) {
-    if (filter !== 'all' && filter !== 'fav' && filter !== service.id) continue;
     // Favorit sudah tampil di band; panel hanya berisi akun non-favorit.
     const accounts = state.accounts.filter((a) => a.serviceId === service.id && !a.favorite);
     if (!accounts.length) continue;
-    shown += accounts.length;
     const panel = document.createElement('section');
     panel.className = 'servicePanel';
     panel.setAttribute('aria-label', 'Layanan ' + service.name);
@@ -253,12 +203,6 @@ function render() {
       panel.appendChild(buildAccountRow(account, service, nextIndex()));
     }
     listEl.appendChild(panel);
-  }
-  if (!shown) {
-    const div = document.createElement('div');
-    div.id = 'emptyList';
-    div.textContent = 'Tidak ada yang cocok dengan filter ini.';
-    listEl.appendChild(div);
   }
 }
 
