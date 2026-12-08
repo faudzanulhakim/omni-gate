@@ -168,6 +168,11 @@ function sendState() {
   mainWindow.webContents.send('state-changed', publicState());
 }
 
+function sendDownloadEvent(payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('download-event', payload);
+}
+
 function sendNavState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const view = views.get(store.activeAccountId);
@@ -321,6 +326,22 @@ function getOrCreateView(account) {
       i += 1;
     }
     item.setSavePath(target);
+    // Beri tahu renderer supaya ada umpan balik yang jujur: nama file,
+    // progres, dan hasil akhirnya — jangan diam-diam mengunduh di latar
+    // sementara pengguna hanya melihat jendela kosong / tidak terjadi apa-apa.
+    const filename = item.getFilename();
+    sendDownloadEvent({ type: 'started', filename, path: target });
+    item.on('updated', (_event, state) => {
+      if (state === 'progressing') {
+        sendDownloadEvent({
+          type: 'progress', filename,
+          received: item.getReceivedBytes(), total: item.getTotalBytes(),
+        });
+      }
+    });
+    item.once('done', (_event, state) => {
+      sendDownloadEvent({ type: 'done', filename, path: target, state });
+    });
     // Kalau download dipicu dari jendela popup, tutup popup itu — jendela
     // tersebut hanya akan tampil putih kosong karena download bukan halaman.
     // Download tetap berjalan karena sesi akunnya tetap hidup.

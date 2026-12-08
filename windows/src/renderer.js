@@ -299,6 +299,38 @@ homeBtn.addEventListener('click', () => window.api.nav('home'));
 extBtn.addEventListener('click', () => window.api.nav('external'));
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
 
+// Status unduhan — umpan balik yang jujur, bukan jendela kosong / diam-diam:
+// nama file saat mulai, persen + MB saat berjalan, dan hasil akhirnya
+// (tersimpan di folder Downloads / gagal). Hilang sendiri 8 detik setelah selesai.
+const dlWrap = document.getElementById('dlWrap');
+const dlStatus = document.getElementById('dlStatus');
+const dlFill = document.getElementById('dlFill');
+let dlHideTimer = null;
+function fmtMB(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+window.api.onDownload((d) => {
+  if (!d) return;
+  clearTimeout(dlHideTimer);
+  dlWrap.hidden = false;
+  if (d.type === 'started') {
+    dlStatus.textContent = 'Mengunduh ' + d.filename + '…';
+    dlFill.style.width = '0%';
+  } else if (d.type === 'progress') {
+    const pct = d.total > 0 ? Math.round((d.received / d.total) * 100) : 0;
+    dlStatus.textContent = 'Mengunduh ' + d.filename + ' — ' + pct + '% (' +
+      fmtMB(d.received) + ' / ' + fmtMB(d.total) + ')';
+    dlFill.style.width = pct + '%';
+  } else if (d.type === 'done') {
+    if (d.state === 'completed') {
+      dlStatus.textContent = 'Tersimpan: ' + d.filename + ' (folder Downloads)';
+      dlFill.style.width = '100%';
+    } else {
+      dlStatus.textContent = 'Gagal mengunduh ' + d.filename + ' (' + d.state + ')';
+      dlFill.style.width = '0%';
+    }
+    dlHideTimer = setTimeout(() => { dlWrap.hidden = true; }, 8000);
+  }
+});
+
 // Sinkronisasi (Omni-Gate Sync v1, file-based)
 // Akun custom tampil dikelompokkan di bawah layanan custom-nya lewat
 // render() yang sudah mengikuti state.services (termasuk layanan custom

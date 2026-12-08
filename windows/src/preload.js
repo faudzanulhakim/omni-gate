@@ -20,4 +20,5 @@ contextBridge.exposeInMainWorld('api', {
   modalOpen: (open) => ipcRenderer.invoke('modal-open', { open: !!open }),
   onState: (cb) => ipcRenderer.on('state-changed', (_e, state) => cb(state)),
   onNavState: (cb) => ipcRenderer.on('nav-state', (_e, nav) => cb(nav)),
+  onDownload: (cb) => ipcRenderer.on('download-event', (_e, data) => cb(data)),
 });
