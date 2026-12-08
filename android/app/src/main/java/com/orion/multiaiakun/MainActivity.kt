@@ -811,7 +811,7 @@ class MainActivity : Activity() {
         }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleBox.addView(mono("CONTROL DECK", 11f, cMuted, true).apply { letterSpacing = 0.14f })
-        titleBox.addView(label("Multi AI Akun", 28f, cText, true).apply { typeface = displayTypeface() })
+        titleBox.addView(label("Omni Gate", 28f, cText, true).apply { typeface = displayTypeface() })
         titleBox.addView(label("Satu pintu untuk semua akun AI kamu", 14f, cMuted))
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         val themeBtn = smallButton(if (dark) "Tema terang" else "Tema gelap")

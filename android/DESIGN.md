@@ -1,4 +1,4 @@
-# DESIGN.md — Multi AI Akun, arah "Papan Saklar"
+# DESIGN.md — Omni Gate, arah "Papan Saklar"
 
 ## Design Read
 

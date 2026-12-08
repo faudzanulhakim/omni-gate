@@ -1,4 +1,4 @@
-# Multi AI Akun (Android)
+# Omni Gate (Android)
 
 Aplikasi Android satu pintu untuk banyak akun AI. Muse adalah layanan utama (pertama),
 diikuti ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, dan Grok.
@@ -7,10 +7,10 @@ jadi cookies & sesi login tiap akun benar-benar terpisah dan banyak akun bisa
 login bersamaan di satu aplikasi. Tanpa batas jumlah akun, tanpa lisensi/premium.
 
 - Package: `com.orion.multiaiakun`
-- Versi: 1.0.0 (versionCode 1), minSdk 26, targetSdk 35
+- Versi: 1.0.0 (versionCode 3), minSdk 26, targetSdk 35
 - Permission: hanya `android.permission.INTERNET`
-- APK debug-signed: `Multi-AI-Akun.apk` di folder ini
-  (sha256: 698cdb17b2a4d43dd1752be1312716f3ffa95ed09825e2801130714cc2578cad)
+- APK debug-signed: `Omni-Gate.apk` di folder ini
+  (lihat sha256 di GitHub release v1.0.0)
 
 ## Fitur
 

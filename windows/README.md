@@ -1,19 +1,19 @@
-# Multi AI Akun (Windows)
+# Omni Gate (Windows)
 
 Aplikasi desktop Windows satu jendela untuk banyak akun AI — versi Windows dari
-Multi AI Akun (Android), meniru pola aplikasi referensi: sidebar akun di kiri,
+Omni Gate (Android), meniru pola aplikasi referensi: sidebar akun di kiri,
 layanan berjalan di panel kanan, pindah akun cepat dengan Ctrl+1 s/d Ctrl+9, dan
 tiap akun tetap pada halamannya walaupun ditinggal pindah ke akun lain.
 
 Muse adalah layanan utama (pertama), diikuti ChatGPT, Gemini, Claude, Copilot,
 Perplexity, DeepSeek, dan Grok. Tanpa batas jumlah akun, tanpa lisensi/premium.
 
-- Nama aplikasi: `Multi AI Akun`, appId `com.orion.multiaiakun.windows`, versi 1.0.1
+- Nama aplikasi: `Omni Gate`, appId `com.orion.multiaiakun.windows`, versi 1.0.1
 - Teknologi: Electron — setiap akun memakai partisi sesi persisten terpisah
   (`persist:ai-<layanan>-<idAkun>`), jadi cookies & login tiap akun benar-benar
   terpisah dan banyak akun bisa login bersamaan di satu aplikasi.
-- Paket distribusi: `Multi-AI-Akun-Windows.zip` (portable, ekstrak lalu jalankan
-  `Multi AI Akun.exe` di dalamnya — tidak perlu install).
+- Paket distribusi: `Omni-Gate-Windows.zip` (portable, ekstrak lalu jalankan
+  `Omni Gate.exe` di dalamnya — tidak perlu install).
 
 ## Fitur
 
@@ -56,8 +56,8 @@ npm run dist
 ```
 
 Hasilnya di folder `dist\` (file `.zip` berisi folder aplikasi win64 dengan
-`Multi AI Akun.exe`). Salin juga zip itu ke root folder proyek ini sebagai
-`Multi-AI-Akun-Windows.zip`.
+`Omni Gate.exe`). Salin juga zip itu ke root folder proyek ini sebagai
+`Omni-Gate-Windows.zip`.
 
 ## Catatan
 

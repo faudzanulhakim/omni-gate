@@ -20,7 +20,7 @@ android/local.properties
 windows/dist/
 windows/dist-exe/
 windows/*.zip
-Multi-AI-Akun-Windows.zip
+Omni-Gate-Windows.zip
 
 # Sync file — berisi label akun, jangan pernah di-commit
 omni-gate-sync.json

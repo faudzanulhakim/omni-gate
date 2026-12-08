@@ -1,5 +1,5 @@
 appId: com.orion.multiaiakun.windows
-productName: Multi AI Akun
+productName: Omni Gate
 copyright: Copyright © 2026 Orion
 directories:
   output: dist-exe
@@ -12,13 +12,13 @@ win:
     - portable
   signAndEditExecutable: false
 portable:
-  artifactName: Multi-AI-Akun-Portable.exe
+  artifactName: Omni-Gate-Portable.exe
 nsis:
-  artifactName: Multi-AI-Akun-Setup.exe
+  artifactName: Omni-Gate-Setup.exe
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Multi AI Akun
+  shortcutName: Omni Gate
   language: "1033"

@@ -1,11 +1,15 @@
 {
   "author": "Orion",
-  "description": "Multi AI Akun — satu aplikasi Windows untuk banyak akun Muse, ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, dan Grok. Setiap akun punya sesi login terpisah dan tetap aktif saat berpindah akun.",
+  "description": "Omni Gate — satu aplikasi Windows untuk banyak akun Muse, ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, dan Grok. Setiap akun punya sesi login terpisah dan tetap aktif saat berpindah akun.",
   "license": "UNLICENSED",
   "main": "src/main.js",
   "name": "multi-ai-akun",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --config electron-builder-exe.yml"
+  },
   "devDependencies": {
     "electron": "^35.7.5",
     "electron-builder": "^26.18.0"

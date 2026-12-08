@@ -503,7 +503,7 @@ function createWindow() {
     height: 840,
     minWidth: 900,
     minHeight: 560,
-    title: 'Multi AI Akun',
+    title: 'Omni Gate',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

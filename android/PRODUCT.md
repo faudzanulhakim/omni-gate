@@ -1,4 +1,4 @@
-# PRODUCT.md — Multi AI Akun
+# PRODUCT.md — Omni Gate
 
 ## Product direction
 

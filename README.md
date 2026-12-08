@@ -1,4 +1,4 @@
-# Omni-Gate — Multi AI Akun
+# Omni Gate
 
 Satu pintu akses untuk banyak akun AI. Satu aplikasi / web, banyak akun
 di layanan yang sama, tanpa gonta-ganti login dan tanpa kehilangan sesi
