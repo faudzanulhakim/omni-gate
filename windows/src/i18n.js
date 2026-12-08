@@ -196,7 +196,15 @@ function translate(locale, key, vars) {
   return text;
 }
 
-const api = { STRINGS, DEFAULT_LOCALE, isLocale, normalizeLocale, t: translate };
+// NOTE: this object is intentionally NOT named `api` — preload.js exposes
+// `api` into the main world via contextBridge, and a top-level `const api`
+// in this classic <script> then breaks the whole file with
+// "Identifier 'api' has already been declared" (proven 2026-12-08: with the
+// preload bridge present, window.I18N stayed undefined and the sidebar died;
+// without the bridge, the same file loaded fine). Same class of bug as the
+// earlier `t` collision — top-level names in classic scripts share the
+// global scope with the preload bridge.
+const i18nApi = { STRINGS, DEFAULT_LOCALE, isLocale, normalizeLocale, t: translate };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = api;
-if (typeof window !== 'undefined') window.I18N = api;
+if (typeof module !== 'undefined' && module.exports) module.exports = i18nApi;
+if (typeof window !== 'undefined') window.I18N = i18nApi;

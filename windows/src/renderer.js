@@ -8,14 +8,17 @@
 
 let state = { accounts: [], activeAccountId: null, theme: 'dark', locale: 'id', services: [] };
 
-const t = (key, vars) => window.I18N.t(state.locale, key, vars);
+// Fall back to the key itself if the language file failed to load, so the
+// sidebar still renders (with raw keys) instead of dying on the first t()
+// call — the warning above already explains the failure visibly.
+const t = (key, vars) => (window.I18N ? window.I18N.t(state.locale, key, vars) : key);
 
 // If the language file (i18n.js) failed to load, window.I18N is missing and
 // the first t() call throws — which used to leave a silently blank sidebar.
 // Show the failure in the list area instead so it is visible and diagnosable.
 if (typeof window.I18N === 'undefined') {
   const warn = document.createElement('div');
-  warn.id = 'emptyList';
+  warn.id = 'langWarn';
   warn.textContent = 'File bahasa gagal dimuat — tutup aplikasinya sampai benar-benar keluar, lalu buka lagi.';
   document.getElementById('accountList').appendChild(warn);
 }
