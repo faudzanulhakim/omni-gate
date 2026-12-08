@@ -11,9 +11,9 @@ win:
   target:
     - portable
   icon: src/logo.ico
-  # Hanya lewati penandatanganan kode (tanpa sertifikat); pengeditan resource
-  # (ikon + metadata exe) tetap jalan. signAndEditExecutable: false sebelumnya
-  # mematikan keduanya, jadi ikon file exe tetap ikon default Electron.
+  # Skip only code signing (no certificate); resource editing
+  # (icon + exe metadata) still runs. signAndEditExecutable: false previously
+  # disabled both, so the exe file icon stayed the default Electron icon.
   signExecutable: false
 portable:
   artifactName: Omni-Gate-Portable.exe

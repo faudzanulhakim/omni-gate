@@ -44,13 +44,13 @@ const importSummary = z.object({
 type ImportSummary = z.infer<typeof importSummary>;
 
 // ---------------------------------------------------------------------------
-// Sync v1 helpers (lihat docs/SYNC.md). Tidak ada password / API key di sini:
-// memang tidak ada field semacam itu di tabel mana pun.
+// Sync v1 helpers (see docs/SYNC.md). No passwords / API keys here:
+// there is no such field in any table.
 // ---------------------------------------------------------------------------
 
-// Kunci layanan bawaan (harus sama dengan BUILTIN_SERVICES di client dan
-// SERVICES di Windows/Android). serviceId akun yang bukan "custom" dan
-// bukan salah satu kunci ini ditolak saat import (SYNC.md §7).
+// Built-in service keys (must match BUILTIN_SERVICES in the client and
+// SERVICES on Windows/Android). An account serviceId that is not "custom"
+// and not one of these keys is rejected on import (SYNC.md §7).
 const BUILTIN_SERVICE_IDS = new Set([
   "muse",
   "chatgpt",
@@ -62,9 +62,9 @@ const BUILTIN_SERVICE_IDS = new Set([
   "grok",
 ]);
 
-// Backfill lazy (SYNC.md §8): row lama tanpa syncId diberi UUID baru dan
-// updatedAt = createdAt bila kosong, lalu disimpan permanen supaya export
-// berikutnya stabil.
+// Lazy backfill (SYNC.md §8): old rows without a syncId get a new UUID and
+// updatedAt = createdAt when empty, then are saved permanently so the next
+// export is stable.
 async function ensureSyncIds(db: any): Promise<void> {
   const [accountRows, serviceRows] = await Promise.all([
     db.select().from(schema.accounts),
@@ -176,7 +176,7 @@ export const Actions = {
     description: "Registers one AI account under a service with a label.",
     request: z.object({
       serviceId: z.string().trim().min(1).max(64),
-      label: z.string().trim().min(1, "Label akun wajib diisi").max(80),
+      label: z.string().trim().min(1, "Account label is required").max(80),
       loginHint: z.string().trim().max(120).default(""),
       plan: z.string().trim().max(60).default(""),
       note: z.string().trim().max(300).default(""),
@@ -208,7 +208,7 @@ export const Actions = {
     description: "Edits the label, login hint, plan, or note of one account.",
     request: z.object({
       id: z.number().int().positive(),
-      label: z.string().trim().min(1, "Label akun wajib diisi").max(80),
+      label: z.string().trim().min(1, "Account label is required").max(80),
       loginHint: z.string().trim().max(120).default(""),
       plan: z.string().trim().max(60).default(""),
       note: z.string().trim().max(300).default(""),
@@ -242,8 +242,8 @@ export const Actions = {
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      // Soft-delete (SYNC.md §6 aturan 9): tombstone, bukan hapus permanen,
-      // supaya penghapusan ikut tersebar saat export.
+      // Soft-delete (SYNC.md §6 rule 9): tombstone, not a permanent delete,
+      // so the deletion propagates on export.
       const now = new Date();
       await db
         .update(schema.accounts)
@@ -280,7 +280,7 @@ export const Actions = {
   addCustomService: defineAction({
     description: "Adds a user-defined AI service with its own name and URL.",
     request: z.object({
-      name: z.string().trim().min(1, "Nama layanan wajib diisi").max(60),
+      name: z.string().trim().min(1, "Service name is required").max(60),
       url: z
         .string()
         .trim()
@@ -294,7 +294,7 @@ export const Actions = {
               return false;
             }
           },
-          { message: "URL harus diawali http:// atau https://" },
+          { message: "URL must start with http:// or https://" },
         ),
       color: z
         .string()
@@ -329,8 +329,8 @@ export const Actions = {
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      // Soft-delete layanan DAN semua akun di bawahnya dengan timestamp
-      // yang sama (tombstone, SYNC.md §6 aturan 9).
+      // Soft-delete the service AND all accounts under it with the same
+      // timestamp (tombstone, SYNC.md §6 rule 9).
       const now = new Date();
       const key = `custom-${args.id}`;
       await db.batch([
@@ -416,42 +416,42 @@ export const Actions = {
 
   importSync: defineAction({
     description:
-      "Imports an omni-gate-sync v1 JSON file, merging accounts and custom services last-write-wins per syncId. Returns an Indonesian summary of what changed.",
+      "Imports an omni-gate-sync v1 JSON file, merging accounts and custom services last-write-wins per syncId. Returns a summary of what changed, in the UI language.",
     request: z.object({
       json: z
         .string()
-        .max(1_000_000, "File sinkronisasi terlalu besar (maksimal 1 MB)."),
+        .max(1_000_000, "Sync file is too large (max 1 MB)."),
     }),
     response: importSummary,
     async handler(ctx, args): Promise<ImportSummary> {
       const db = ctx.db<typeof schema>();
       await ensureSyncIds(db);
 
-      // Validasi top-level ketat (SYNC.md §7): gagal di sini = ditolak
-      // seluruhnya, tanpa perubahan apa pun dari merge.
+      // Strict top-level validation (SYNC.md §7): failing here means the whole
+      // file is rejected, with no changes at all from the merge.
       if (args.json.length > 1_000_000) {
-        throw new Error("File sinkronisasi terlalu besar (maksimal 1 MB).");
+        throw new Error("Sync file is too large (max 1 MB).");
       }
       let parsed: unknown;
       try {
         parsed = JSON.parse(args.json);
       } catch {
-        throw new Error("File sinkronisasi bukan JSON yang valid.");
+        throw new Error("Sync file is not valid JSON.");
       }
       if (!isRecord(parsed)) {
-        throw new Error("File sinkronisasi harus berupa satu objek JSON.");
+        throw new Error("Sync file must be a single JSON object.");
       }
       if (parsed.format !== "omni-gate-sync") {
         throw new Error(
-          'Format file tidak dikenal (format harus "omni-gate-sync").',
+          'Unknown sync file format (format must be "omni-gate-sync").',
         );
       }
       if (parsed.version !== 1) {
-        throw new Error("Versi file sinkronisasi tidak didukung (harus versi 1).");
+        throw new Error("Unsupported sync file version (must be version 1).");
       }
       if (!Array.isArray(parsed.accounts) || !Array.isArray(parsed.services)) {
         throw new Error(
-          "File sinkronisasi rusak: accounts dan services harus berupa array.",
+          "Corrupt sync file: accounts and services must be arrays.",
         );
       }
 
@@ -482,7 +482,7 @@ export const Actions = {
       }): number =>
         row.updatedAt ? row.updatedAt.getTime() : row.createdAt.getTime();
 
-      // --- Merge layanan dulu (SYNC.md §6), baru akun. ---
+      // --- Merge services first (SYNC.md §6), then accounts. ---
       for (const raw of parsed.services as unknown[]) {
         if (!isRecord(raw)) {
           summary.skipped += 1;
@@ -500,7 +500,7 @@ export const Actions = {
           typeof raw.color === "string" &&
           /^#[0-9a-fA-F]{6}$/.test(raw.color) &&
           updatedMs !== null;
-        // deletedAt: null OK, string ISO OK, selain itu tidak valid.
+        // deletedAt: null OK, ISO string OK, anything else invalid.
         const deletedOk =
           raw.deletedAt === null || (typeof raw.deletedAt === "string" && deletedMs !== null);
         if (!valid || !deletedOk) {
@@ -512,7 +512,7 @@ export const Actions = {
           raw.deletedAt === null ? null : new Date(deletedMs as number);
         const local = servicesBySyncId.get(syncId);
         if (!local) {
-          // Tombstone untuk syncId yang tidak dikenal -> abaikan (§6.5).
+          // Tombstone for an unknown syncId -> ignore (§6.5).
           if (incomingDeletedAt !== null) continue;
           const inserted = await db
             .insert(schema.customServices)
@@ -533,7 +533,7 @@ export const Actions = {
         }
         const localUpdatedMs = localMs(local);
         const incomingMs = updatedMs as number;
-        if (incomingMs < localUpdatedMs) continue; // lokal menang
+        if (incomingMs < localUpdatedMs) continue; // local wins
         if (incomingMs === localUpdatedMs) {
           const same =
             local.name === raw.name &&
@@ -544,7 +544,7 @@ export const Actions = {
           if (!same) summary.conflicts += 1; // lokal menang (§6.4)
           continue;
         }
-        // Incoming lebih baru -> terapkan semua field.
+        // Newer incoming -> apply all fields.
         await db
           .update(schema.customServices)
           .set({
@@ -565,12 +565,12 @@ export const Actions = {
         };
         servicesBySyncId.set(syncId, updatedRow as typeof local);
         if (incomingDeletedAt !== null) {
-          // Tombstone yang lebih baru diterapkan ke layanan yang sudah
-          // tombstone tidak dihitung lagi (tidak ada perubahan terlihat);
-          // kaskade §6.7 di bawah tetap jalan.
+          // A newer tombstone applied to a service that is already a
+          // tombstone is not counted again (no visible change);
+          // the §6.7 cascade below still runs.
           if (!local.deletedAt) summary.servicesDeleted += 1;
-          // §6.7: akun lokal di bawah layanan ini yang updatedAt-nya lebih
-          // lama dari tombstone ikut dijadikan tombstone (timestamp sama).
+          // §6.7: local accounts under this service whose updatedAt is
+          // older than the tombstone become tombstones too (same timestamp).
           const key = `custom-${local.id}`;
           for (const acc of accountRows) {
             if (
@@ -607,7 +607,7 @@ export const Actions = {
           isNonEmptyString(raw.syncId) &&
           isNonEmptyString(raw.serviceId) &&
           (raw.serviceId !== "custom" || isNonEmptyString(raw.serviceSyncId)) &&
-          // serviceId bawaan yang tidak dikenal -> skipped (SYNC.md §7):
+          // unknown built-in serviceId -> skipped (SYNC.md §7):
           // ketiga platform menolaknya sama, supaya tidak ada akun yatim.
           (raw.serviceId === "custom" ||
             BUILTIN_SERVICE_IDS.has(raw.serviceId as string)) &&
@@ -638,7 +638,7 @@ export const Actions = {
             summary.skipped += 1; // §6.6
             continue;
           }
-          // Akun AKTIF di bawah layanan yang sudah tombstone -> skipped
+          // ACTIVE account under a service that is already a tombstone -> skipped
           // (§6.6); akun tombstone tetap diproses supaya penghapusan menyebar.
           if (incomingDeletedAt === null && service.deletedAt !== null) {
             summary.skipped += 1;
@@ -648,7 +648,7 @@ export const Actions = {
         }
         const local = accountsBySyncId.get(syncId);
         if (!local) {
-          // Tombstone untuk syncId yang tidak dikenal -> abaikan (§6.5).
+          // Tombstone for an unknown syncId -> ignore (§6.5).
           if (incomingDeletedAt !== null) continue;
           const inserted = await db
             .insert(schema.accounts)
@@ -672,7 +672,7 @@ export const Actions = {
         }
         const localUpdatedMs = localMs(local);
         const incomingMs = updatedMs as number;
-        if (incomingMs < localUpdatedMs) continue; // lokal menang
+        if (incomingMs < localUpdatedMs) continue; // local wins
         if (incomingMs === localUpdatedMs) {
           const same =
             local.serviceId === localServiceId &&
@@ -686,7 +686,7 @@ export const Actions = {
           if (!same) summary.conflicts += 1; // lokal menang (§6.4)
           continue;
         }
-        // Incoming lebih baru -> terapkan semua field.
+        // Newer incoming -> apply all fields.
         await db
           .update(schema.accounts)
           .set({
@@ -712,8 +712,8 @@ export const Actions = {
           deletedAt: incomingDeletedAt,
         });
         if (incomingDeletedAt !== null) {
-          // Tombstone yang lebih baru diterapkan ke akun yang sudah
-          // tombstone tidak dihitung lagi (tidak ada perubahan terlihat).
+          // A newer tombstone applied to an account that is already a
+          // tombstone is not counted again (no visible change).
           if (!local.deletedAt) summary.deleted += 1;
         } else summary.updated += 1;
       }

@@ -2,31 +2,32 @@
 
 # Omni Gate
 
-Satu pintu akses untuk banyak akun AI. Satu aplikasi / web, banyak akun
-di layanan yang sama, tanpa gonta-ganti login dan tanpa kehilangan sesi
-yang lagi berjalan.
+One gateway for many AI accounts. One app / web, many accounts
+on the same service, without switching logins and without losing
+the session that is currently running.
 
-Layanan bawaan (8): **Muse, ChatGPT, Gemini, Claude, Copilot,
-Perplexity, DeepSeek, Grok**. Tiap layanan bisa punya banyak akun
-tanpa batas.
+Built-in services (8): **Muse, ChatGPT, Gemini, Claude, Copilot,
+Perplexity, DeepSeek, Grok**. Each service can have unlimited
+accounts.
 
-## Cara kerja
+## How it works
 
-- **Windows (Electron) & Android (Kotlin/WebView):** sesi login
-  benar-benar terpisah per akun — partisi sesi persisten di Windows,
-  profil WebView terpisah di Android. Pindah akun < 1 detik, akun
-  yang ditinggal tetap hidup di latar.
-- **Web:** registry + launcher yang jujur. Browser web tidak bisa
-  menahan banyak login sekaligus di satu profil dan layanan-layanan
-  itu memblokir iframe, jadi web menyimpan daftar akun (label,
-  petunjuk login, paket, catatan — **tanpa password**) dan membuka
-  situs resmi layanan di tab baru.
+- **Windows (Electron) & Android (Kotlin/WebView):** login sessions
+  are truly separated per account — persistent session partitions
+  on Windows, separate WebView profiles on Android. Switch accounts
+  in under 1 second; the account you leave stays alive in the
+  background.
+- **Web:** an honest registry + launcher. A web browser cannot hold
+  many simultaneous logins in one profile, and those services block
+  iframes, so the web app stores the account list (labels, login
+  hints, plans, notes — **no passwords**) and opens the service's
+  official site in a new tab.
 
-Aplikasi ini tidak resmi. Tidak berafiliasi dengan Meta, OpenAI,
-Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.
-Tidak ada password / API key yang disimpan aplikasi.
+This app is unofficial. It is not affiliated with Meta, OpenAI,
+Google, Anthropic, Microsoft, xAI, DeepSeek, or Perplexity.
+No passwords / API keys are stored by the app.
 
-## Struktur repo
+## Repo structure
 
 ```text
 web/       Web app (React + TypeScript + Drizzle) — registry & launcher
@@ -34,90 +35,91 @@ windows/   Desktop Windows (Electron) — v1.0.1
 android/   Android (Kotlin, WebView multi-profile) — v1.0.0
 ```
 
-## Menjalankan
+## Running
 
 ### Web
 
-Lihat `web/AGENTS.md`. Ini artifact TypeScript (React client di
-`web/client/`, server actions di `web/server/src/actions.ts`).
+See `web/AGENTS.md`. This is a TypeScript artifact (React client in
+`web/client/`, server actions in `web/server/src/actions.ts`).
 
 ### Windows
 
 ```bat
 cd windows
 npm install
-npm start      # jalan dari source
-npm run dist   # build zip portable, hasil di dist\
+npm start      # run from source
+npm run dist   # build the portable zip, output in dist\
 ```
 
 ### Android
 
 ```bash
 cd android
-./gradlew assembleDebug   # hasil: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug   # output: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Prasyarat: JDK 17/21 + Android SDK (platform 35).
+Prerequisites: JDK 17/21 + Android SDK (platform 35).
 
-## Status saat ini
+## Current status
 
-- Web: tambah / edit / hapus akun, layanan custom, favorit, cari,
-  filter, tema gelap/terang.
-- Windows: Ctrl+1 s/d Ctrl+9 untuk pindah akun, popup login tetap
-  di sesi akun yang sama, pemblokir tracker, tema tersimpan.
-- Android: profil WebView per akun, lastUrl per akun, upload file,
-  popup login, tema tersimpan.
+- Web: add / edit / delete accounts, custom services, favorites,
+  search, filter, dark/light theme.
+- Windows: Ctrl+1 through Ctrl+9 to switch accounts, login popups
+  stay in the same account session, tracker blocker, saved theme.
+- Android: WebView profile per account, lastUrl per account, file
+  upload, login popups, saved theme.
 
 ## UI Control Deck v2 (2026-12-07, slopbane pass)
 
-Identitas "Papan Saklar" berevolusi jadi Control Deck di ketiga
-platform: ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E
-satu-satunya warna aksi, hard offset shadows saja (tanpa blur/glow/
-gradasi), radii hanya 6/10/14, display extrabold + mono untuk
-angka/label. Warna brand layanan hanya sebagai kotak identitas dan
-garis atas 5px per panel/kartu.
+The "Papan Saklar" identity evolved into the Control Deck on all
+three platforms: ink #101014 on paper #F4F1E8, signal yellow #FFD02E
+as the only action color, hard offset shadows only (no blur/glow/
+gradients), radii only 6/10/14, extrabold display + mono for
+numbers/labels. Service brand colors are used only as identity
+squares and a 5px top stripe per panel/card.
 
-- Web: hero ledger, strip marquee, band favorit "Saklar utama",
-  grid panel 2 kolom, chip filter, tombol tambah melayang, dialog
-  bottom-sheet di HP, Ctrl/Cmd+K, salin petunjuk login. Detector
-  slopbane 19/100, 0 hard. Detail: `web/DATA-PLAN.md` bagian
-  "UI upgrade v2".
-- Windows: ledger 3 sel di sidebar, band favorit gelap, panel
-  layanan 1 kolom (sidebar 304px), chip filter, marquee, dialog
-  centered + Escape/backdrop menutup. Detector 22/100, 0 hard.
-  Detail: `windows/DESIGN.md` bagian "Control Deck v2".
-- Android: ledger 3 sel, band favorit gelap, kartu layanan 1 kolom
-  dengan strip brand 5dp, chip filter, bottom-sheet tambah/ganti
-  nama, marquee sebagai strip scroll statis. Detector 29/100 pada
-  MainActivity.kt, 0 hard (catatan: detector dirancang untuk web,
-  bukan gate sahih untuk Kotlin). Detail: `android/DESIGN.md`
-  bagian "Control Deck v2".
+- Web: ledger hero, marquee strip, "Saklar utama" favorites band,
+  2-column panel grid, filter chips, floating add button,
+  bottom-sheet dialogs on mobile, Ctrl/Cmd+K, copy login hint.
+  Slopbane detector 19/100, 0 hard. Details: `web/DATA-PLAN.md`,
+  "UI upgrade v2" section.
+- Windows: 3-cell ledger in the sidebar, dark favorites band,
+  1-column service panels (304px sidebar), filter chips, marquee,
+  centered dialogs + Escape/backdrop to close. Detector 22/100,
+  0 hard. Details: `windows/DESIGN.md`, "Control Deck v2" section.
+- Android: 3-cell ledger, dark favorites band, 1-column service
+  cards with a 5dp brand strip, filter chips, add/rename
+  bottom-sheet, marquee as a static scrolling strip. Detector
+  29/100 on MainActivity.kt, 0 hard (note: the detector is designed
+  for the web, not a valid gate for Kotlin). Details:
+  `android/DESIGN.md`, "Control Deck v2" section.
 
-Yang sengaja tidak di-port lintas platform: grid 2 kolom dan hero
-besar di Windows (panel kanan ditempati WebContentsView), toggle
-favorit per akun di Windows/Android (favorit masuk lewat import
-sync dari web), dan animasi marquee di Android (diganti strip
-scroll statis).
+Deliberately not ported across platforms: the 2-column grid and
+large hero on Windows (the right panel is occupied by the
+WebContentsView), per-account favorite toggles on Windows/Android
+(favorites arrive via sync import from the web), and marquee
+animation on Android (replaced by a static scrolling strip).
 
-## Sinkronisasi antar platform (v1)
+## Cross-platform sync (v1)
 
-File-based, offline-first, tanpa server/cloud — lihat
-[`docs/SYNC.md`](docs/SYNC.md) dan contoh
+File-based, offline-first, no server/cloud — see
+[`docs/SYNC.md`](docs/SYNC.md) and the example
 [`sync/omni-gate-sync-v1.example.json`](sync/omni-gate-sync-v1.example.json).
 
-- Export `omni-gate-sync.json` di satu platform, import di platform
-  lain. Merge last-write-wins per `syncId` (UUID stabil lintas
-  platform); penghapusan ikut menyebar lewat tombstone.
-- Yang tersinkron: daftar akun (label, petunjuk login, paket,
-  catatan, favorit) dan layanan custom. **Sesi login tidak ikut
-  tersinkron** — setelah import di device baru, tiap akun harus
-  login lagi sekali.
-- Akun lama yang belum punya `syncId` dimigrasi otomatis (tanpa
-  mengubah id lokal, sesi, partisi, atau profil WebView).
-- Jangan pernah commit file `omni-gate-sync.json` ke repo ini
-  (sudah ada di `.gitignore`).
+- Export `omni-gate-sync.json` on one platform, import it on
+  another. Last-write-wins merge per `syncId` (a UUID stable across
+  platforms); deletions propagate via tombstone.
+- What syncs: the account list (labels, login hints, plans, notes,
+  favorites) and custom services. **Login sessions do not sync** —
+  after importing on a new device, each account must log in again
+  once.
+- Old accounts that do not have a `syncId` yet are migrated
+  automatically (without changing the local id, session, partition,
+  or WebView profile).
+- Never commit an `omni-gate-sync.json` file to this repo
+  (it is already in `.gitignore`).
 
-## Yang belum ada (rencana pengembangan)
+## Not yet built (development plan)
 
-- Terakhir dibuka / akun terakhir dipakai, dan shortcut keyboard
-  di web (Ctrl+1 s/d Ctrl+9, seperti Windows).
+- Last opened / last used account, and keyboard shortcuts
+  on the web (Ctrl+1 through Ctrl+9, like Windows).

@@ -1,25 +1,25 @@
-# Sinkronisasi Antar Platform — Omni-Gate Sync v1
+# Cross-Platform Sync — Omni-Gate Sync v1
 
-File-based, offline-first. Tidak ada server, cloud, atau akun baru.
-Tidak ada biaya. Tidak ada password / API key yang ikut tersinkron.
+File-based, offline-first. No server, cloud, or new account.
+No cost. No passwords / API keys are synced.
 
-Satu-satunya yang tersinkron adalah **daftar akun dan layanan custom**:
-label, petunjuk login, paket, catatan, favorit, dan layanan custom.
-**Sesi login TIDAK ikut tersinkron** — cookie, partisi sesi Windows,
-dan profil WebView Android tidak bisa dipindah antar device. Setelah
-import di device baru, tiap akun harus login lagi sekali di layanan
-masing-masing.
+The only thing that syncs is the **account list and custom
+services**: labels, login hints, plans, notes, favorites, and
+custom services. **Login sessions do NOT sync** — cookies,
+Windows session partitions, and Android WebView profiles cannot
+move between devices. After importing on a new device, each
+account must log in again once in its own service.
 
-## 1. File sync
+## 1. Sync file
 
-- Nama file default: `omni-gate-sync.json`
-- Format: JSON, UTF-8, satu objek di root.
-- Transport v1 = file saja. Pengguna menyimpan file ini sendiri
-  (Drive / repo privat / USB / kirim ke diri sendiri). **Jangan
-  pernah commit file ini ke repo omni-gate** (repo itu publik dan
-  file berisi label + petunjuk login akun). File ini sudah ada di
-  `.gitignore` root.
-- Ukuran: import menolak file di atas 1 MB.
+- Default file name: `omni-gate-sync.json`
+- Format: JSON, UTF-8, a single object at the root.
+- Transport v1 = file only. The user stores this file themselves
+  (Drive / private repo / USB / send it to themselves). **Never
+  commit this file to the omni-gate repo** (that repo is public and
+  the file contains account labels + login hints). The file is
+  already in the root `.gitignore`.
+- Size: import rejects files over 1 MB.
 
 ```json
 {
@@ -34,47 +34,47 @@ masing-masing.
 
 - `exportedBy`: `"web"` | `"windows"` | `"android"`.
 - `exportedAt`: ISO 8601 UTC (`Instant.toString()` / `Date.toISOString()`).
-- `accounts` / `services`: array, diurutkan berdasarkan `syncId`
-  (deterministik, supaya diff antar export mudah dibaca).
-- Contoh lengkap yang valid: `sync/omni-gate-sync-v1.example.json`.
+- `accounts` / `services`: arrays, sorted by `syncId`
+  (deterministic, so diffs between exports are easy to read).
+- A complete valid example: `sync/omni-gate-sync-v1.example.json`.
 
-## 2. Identitas: `syncId`
+## 2. Identity: `syncId`
 
-Identitas stabil lintas platform adalah `syncId` — UUID string
+The stable cross-platform identity is `syncId` — a UUID string
 (`crypto.randomUUID()` / `java.util.UUID.randomUUID()`).
 
-- `id` lokal **bukan** identitas sync: id lokal bisa tabrakan antar
-  platform (web memakai integer autoincrement, Windows/Android
-  memakai string acak). `id` lokal tidak pernah keluar ke file sync
-  dan tidak pernah dibaca dari file sync.
-- Setiap akun dan setiap layanan custom punya tepat satu `syncId`.
-- Layanan bawaan (muse, chatgpt, gemini, claude, copilot,
-  perplexity, deepseek, grok) **tidak** masuk ke `services` — mereka
-  sudah dikenal semua platform dari katalog bawaan.
+- The local `id` is **not** the sync identity: local ids can
+  collide across platforms (the web uses integer autoincrement,
+  Windows/Android use random strings). The local `id` never leaves
+  the sync file and is never read from the sync file.
+- Every account and every custom service has exactly one `syncId`.
+- Built-in services (muse, chatgpt, gemini, claude, copilot,
+  perplexity, deepseek, grok) do **not** go into `services` — every
+  platform already knows them from the built-in catalog.
 
-## 3. Record akun (`accounts[]`)
+## 3. Account record (`accounts[]`)
 
-| Field | Tipe | Keterangan |
+| Field | Type | Notes |
 |---|---|---|
-| `syncId` | string UUID | wajib |
-| `serviceId` | string | kunci layanan bawaan (`"muse"`, …) atau `"custom"` |
-| `serviceSyncId` | string \| null | UUID layanan custom bila `serviceId == "custom"`, selain itu `null` |
-| `label` | string, 1–80 | nama akun yang tampil |
-| `loginHint` | string, 0–120 | petunjuk login (email dsb.), boleh kosong |
-| `plan` | string, 0–60 | paket, boleh kosong |
-| `note` | string, 0–300 | catatan, boleh kosong |
+| `syncId` | string UUID | required |
+| `serviceId` | string | built-in service key (`"muse"`, …) or `"custom"` |
+| `serviceSyncId` | string \| null | UUID of the custom service when `serviceId == "custom"`, otherwise `null` |
+| `label` | string, 1–80 | displayed account name |
+| `loginHint` | string, 0–120 | login hint (email etc.), may be empty |
+| `plan` | string, 0–60 | plan, may be empty |
+| `note` | string, 0–300 | note, may be empty |
 | `favorite` | boolean | |
-| `updatedAt` | string ISO UTC | jam perubahan terakhir record ini |
-| `deletedAt` | string ISO UTC \| null | `null` = aktif; non-null = tombstone (terhapus) |
+| `updatedAt` | string ISO UTC | time of the last change to this record |
+| `deletedAt` | string ISO UTC \| null | `null` = active; non-null = tombstone (deleted) |
 
-Contoh akun layanan bawaan:
+Example account on a built-in service:
 
 ```json
 {
   "syncId": "11111111-1111-4111-8111-111111111111",
   "serviceId": "muse",
   "serviceSyncId": null,
-  "label": "Muse utama",
+  "label": "Main Muse",
   "loginHint": "ade.utama@gmail.com",
   "plan": "Pro",
   "note": "",
@@ -84,17 +84,17 @@ Contoh akun layanan bawaan:
 }
 ```
 
-Contoh akun layanan custom (`serviceSyncId` menunjuk ke record
-di `services[]`):
+Example account on a custom service (`serviceSyncId` points to a
+record in `services[]`):
 
 ```json
 {
   "syncId": "22222222-2222-4222-8222-222222222222",
   "serviceId": "custom",
   "serviceSyncId": "33333333-3333-4333-8333-333333333333",
-  "label": "Meta AI cadangan",
+  "label": "Backup Meta AI",
   "loginHint": "",
-  "plan": "Gratis",
+  "plan": "Free",
   "note": "",
   "favorite": false,
   "updatedAt": "2026-12-07T14:00:00.000Z",
@@ -102,76 +102,79 @@ di `services[]`):
 }
 ```
 
-## 4. Record layanan custom (`services[]`)
+## 4. Custom service record (`services[]`)
 
-Hanya layanan custom. Layanan bawaan tidak pernah ada di sini.
+Custom services only. Built-in services never appear here.
 
-| Field | Tipe | Keterangan |
+| Field | Type | Notes |
 |---|---|---|
-| `syncId` | string UUID | wajib |
+| `syncId` | string UUID | required |
 | `name` | string, 1–60 | |
-| `url` | string, 1–300 | harus `http://` atau `https://` |
+| `url` | string, 1–300 | must be `http://` or `https://` |
 | `color` | string | hex `#rrggbb` |
 | `updatedAt` | string ISO UTC | |
-| `deletedAt` | string ISO UTC \| null | `null` = aktif; non-null = tombstone |
+| `deletedAt` | string ISO UTC \| null | `null` = active; non-null = tombstone |
 
-## 5. Kunci lokal layanan custom (per platform)
+## 5. Local keys for custom services (per platform)
 
-File sync tidak membawa kunci lokal. Tiap platform memetakan
-`serviceSyncId` ke kunci lokalnya sendiri saat export/import:
+The sync file carries no local keys. Each platform maps a
+`serviceSyncId` to its own local key on export/import:
 
-- **Web:** layanan custom disimpan di tabel `custom_services`
-  (id integer lokal). Kunci lokal akun = `"custom-<id>"`.
-  Saat export, `serviceId` akun `"custom-<id>"` dipetakan ke
-  `serviceId: "custom"` + `serviceSyncId: <syncId layanan>`.
-  Saat import, cari layanan lokal berdasarkan `syncId`; kalau
-  belum ada, buat dari record `services[]`, lalu kunci lokal akun
-  = `"custom-<id baru>"`.
-- **Windows / Android:** kunci lokal layanan custom =
-  `"custom-<syncId>"` (langsung memakai syncId, jadi stabil lintas
-  platform). Akun custom menyimpan `serviceId: "custom-<syncId>"`
-  dan `serviceSyncId: <syncId>`. Definisi layanan untuk browsing
-  disintesis dari data custom service: `home = url`,
-  `domains = [host dari url]`.
+- **Web:** custom services are stored in the `custom_services`
+  table (local integer id). The local account key is
+  `"custom-<id>"`. On export, an account's `serviceId`
+  `"custom-<id>"` maps to `serviceId: "custom"` +
+  `serviceSyncId: <service syncId>`. On import, look up the local
+  service by `syncId`; if it does not exist yet, create it from
+  the `services[]` record, then the account's local key is
+  `"custom-<new id>"`.
+- **Windows / Android:** the local key of a custom service is
+  `"custom-<syncId>"` (it uses the syncId directly, so it is
+  stable across platforms). A custom account stores
+  `serviceId: "custom-<syncId>"` and `serviceSyncId: <syncId>`.
+  The service definition for browsing is synthesized from the
+  custom service data: `home = url`,
+  `domains = [host from url]`.
 
-## 6. Aturan merge (last-write-wins per `syncId`)
+## 6. Merge rules (last-write-wins per `syncId`)
 
-Merge dijalankan per tipe record, **layanan dulu, baru akun**
-(akun butuh layanan custom-nya sudah ada). Aturan yang sama persis
-di ketiga platform:
+The merge runs per record type, **services first, then accounts**
+(an account needs its custom service to exist already). The exact
+same rules on all three platforms:
 
-1. Cocokkan berdasarkan `syncId` saja.
-2. `updatedAt` incoming **lebih baru** dari lokal → terapkan
-   incoming (semua field ditimpa; bila `deletedAt` non-null,
-   record jadi tombstone; bila `deletedAt` null, record aktif
-   kembali / `deletedAt` lokal dibersihkan).
-3. `updatedAt` incoming **lebih lama** dari lokal → lokal menang,
-   tidak ada perubahan. Data lokal yang lebih baru **tidak pernah**
-   dihapus oleh file impor.
-4. `updatedAt` **sama persis** dan isi record berbeda → konflik:
-   lokal menang, hitung sebagai `conflicts` di ringkasan.
-   Isi sama → bukan apa-apa (no-op).
-5. Tombstone incoming untuk `syncId` yang tidak dikenal lokal →
-   abaikan (tidak ada yang perlu dihapus, dan tombstone untuk
-   record yang tidak dikenal tidak disimpan).
-6. Akun incoming yang `serviceSyncId`-nya menunjuk layanan yang
-   tidak ada setelah merge layanan → lewati, hitung `skipped`.
-   Sama untuk akun aktif yang layanannya sudah tombstone.
-   (Akun tombstone tetap diproses supaya penghapusan bisa menyebar.)
-7. Saat tombstone layanan diterapkan, semua akun lokal yang
-   memakai layanan itu dan `updatedAt`-nya lebih lama dari
-   tombstone ikut dijadikan tombstone dengan timestamp yang sama.
-8. Record incoming yang gagal validasi (lihat §7) → lewati,
-   hitung `skipped`, merge record lain tetap jalan.
-9. Export selalu menyertakan tombstone, supaya penghapusan ikut
-   menyebar ke device lain. Tombstone disimpan lokal (soft-delete),
-   bukan dihapus permanen.
-10. Tombstone incoming yang lebih baru diterapkan ke record yang
-    sudah tombstone **tidak dihitung** sebagai `deleted`/`updated`
-    (tidak ada perubahan yang terlihat di device itu). Kaskade
-    aturan 7 tetap jalan.
+1. Match by `syncId` only.
+2. Incoming `updatedAt` **newer** than local → apply the incoming
+   record (all fields overwritten; if `deletedAt` is non-null the
+   record becomes a tombstone; if `deletedAt` is null the record
+   becomes active again / the local `deletedAt` is cleared).
+3. Incoming `updatedAt` **older** than local → local wins,
+   no change. Newer local data is **never** deleted by an
+   imported file.
+4. `updatedAt` **exactly equal** and record contents differ →
+   conflict: local wins, counted as `conflicts` in the summary.
+   Same contents → no-op.
+5. Incoming tombstone for a `syncId` unknown locally → ignore
+   (nothing to delete, and tombstones for unknown records are
+   not stored).
+6. An incoming account whose `serviceSyncId` points to a service
+   that does not exist after the service merge → skip, counted as
+   `skipped`. Same for an active account whose service is already
+   a tombstone. (Tombstone accounts are still processed so the
+   deletion can propagate.)
+7. When a service tombstone is applied, all local accounts using
+   that service whose `updatedAt` is older than the tombstone
+   become tombstones too, with the same timestamp.
+8. An incoming record that fails validation (see §7) → skip,
+   counted as `skipped`; merging the other records continues.
+9. Export always includes tombstones, so deletions propagate to
+   other devices. Tombstones are stored locally (soft-delete),
+   not deleted permanently.
+10. An incoming newer tombstone applied to a record that is
+    already a tombstone is **not counted** as `deleted`/`updated`
+    (no visible change on that device). The rule 7 cascade still
+    runs.
 
-Ringkasan hasil import (bahasa Indonesia di UI):
+Import result summary (in the UI language):
 
 ```json
 {
@@ -186,124 +189,129 @@ Ringkasan hasil import (bahasa Indonesia di UI):
 }
 ```
 
-`added`/`updated`/`deleted` = akun; `services*` = layanan custom.
-`deleted` = jumlah akun yang menjadi tombstone akibat import ini.
+`added`/`updated`/`deleted` = accounts; `services*` = custom
+services. `deleted` = the number of accounts that became
+tombstones because of this import.
 
-## 7. Validasi file import
+## 7. Import file validation
 
-File ditolak seluruhnya (tanpa perubahan apa pun) bila:
+The whole file is rejected (no changes at all) when:
 
-- bukan JSON yang valid, atau
-- `format !== "omni-gate-sync"`, atau
-- `version !== 1`, atau
-- `accounts` / `services` bukan array, atau
-- ukuran file > 1 MB.
+- it is not valid JSON, or
+- `format !== "omni-gate-sync"`, or
+- `version !== 1`, or
+- `accounts` / `services` are not arrays, or
+- the file size is > 1 MB.
 
-Record dilewati satu-per-satu (`skipped`) bila:
+A record is skipped one by one (`skipped`) when:
 
-- `syncId` bukan string non-kosong,
-- `updatedAt` bukan ISO yang bisa di-parse, atau
-  `deletedAt` non-null tapi bukan ISO yang bisa di-parse,
-- `serviceId` bukan string non-kosong, atau
-  `serviceId == "custom"` tapi `serviceSyncId` kosong, atau
-  `serviceId` bukan `"custom"` dan bukan salah satu kunci layanan
-  bawaan (muse, chatgpt, gemini, claude, copilot, perplexity,
-  deepseek, grok) — akun yatim dari layanan tak dikenal ditolak
-  sama di ketiga platform,
-- `label` / `name` kosong atau > 80 / > 60 karakter,
+- `syncId` is not a non-empty string,
+- `updatedAt` is not a parseable ISO date, or
+  `deletedAt` is non-null but not a parseable ISO date,
+- `serviceId` is not a non-empty string, or
+  `serviceId == "custom"` but `serviceSyncId` is empty, or
+  `serviceId` is not `"custom"` and not one of the built-in
+  service keys (muse, chatgpt, gemini, claude, copilot, perplexity,
+  deepseek, grok) — orphan accounts from unknown services are
+  rejected the same way on all three platforms,
+- `label` / `name` is empty or > 80 / > 60 characters,
   `loginHint` > 120, `plan` > 60, `note` > 300,
-- layanan custom: `url` bukan `http(s)://…` atau > 300 karakter,
-  `color` bukan hex `#rrggbb`,
-- `favorite` bukan boolean.
+- custom service: `url` is not `http(s)://…` or > 300 characters,
+  `color` is not a `#rrggbb` hex,
+- `favorite` is not a boolean.
 
-Tidak ada field lain yang dibaca dari file. Field yang tidak
-dikenal diabaikan.
+No other fields are read from the file. Unknown fields are
+ignored.
 
-## 8. Migrasi (backward-compatible)
+## 8. Migration (backward-compatible)
 
-Akun / layanan yang sudah ada sebelum sync v1 dan belum punya
-`syncId` / `updatedAt`:
+Accounts / services that already exist before sync v1 and do not
+have a `syncId` / `updatedAt` yet:
 
-- beri `syncId` baru (UUID acak),
-- `updatedAt` = `createdAt` bila ada, kalau tidak ada = waktu migrasi,
+- get a new `syncId` (random UUID),
+- `updatedAt` = `createdAt` when present, otherwise = migration
+  time,
 - `deletedAt` = `null`,
-- **tanpa** mengubah `id` lokal, sesi login, partisi sesi
-  (Windows), profil WebView, atau `lastUrl` (Android) yang sudah ada.
+- **without** changing the local `id`, login session, session
+  partition (Windows), WebView profile, or `lastUrl` (Android)
+  that already exists.
 
-Migrasi jalan otomatis (lazy) saat pertama kali export / import /
-list sesudah update, dan disimpan permanen supaya export berikutnya
-stabil (syncId yang sama tidak berubah-ubah).
+Migration runs automatically (lazy) on the first export / import /
+list after the update, and is saved permanently so the next export
+is stable (the same syncId does not keep changing).
 
 Per platform:
 
-- **Web:** kolom baru `sync_id TEXT`, `updated_at INTEGER`
-  (ms, seperti `created_at`), `deleted_at INTEGER NULL` di
-  `accounts` dan `custom_services` (migrasi Drizzle `0003`).
-  Backfill di kode server (`ensureSyncIds`) saat list/export/import.
-- **Windows:** field baru di tiap akun / custom service di JSON
-  store: `syncId`, `serviceSyncId`, `updatedAt` (ISO string),
-  `deletedAt` (ISO string | null). Migrasi di `loadStore()`.
-- **Android:** field baru di `Account` / `CustomService` di JSON
-  SharedPreferences: `syncId`, `serviceSyncId`, `updatedAt` (ISO),
-  `deletedAt`. Migrasi di `loadAccounts()` / `loadCustomServices()`.
+- **Web:** new columns `sync_id TEXT`, `updated_at INTEGER`
+  (ms, like `created_at`), `deleted_at INTEGER NULL` on
+  `accounts` and `custom_services` (Drizzle migration `0003`).
+  Backfill in the server code (`ensureSyncIds`) on
+  list/export/import.
+- **Windows:** new fields on each account / custom service in the
+  JSON store: `syncId`, `serviceSyncId`, `updatedAt` (ISO string),
+  `deletedAt` (ISO string | null). Migration in `loadStore()`.
+- **Android:** new fields on `Account` / `CustomService` in the
+  JSON SharedPreferences: `syncId`, `serviceSyncId`, `updatedAt`
+  (ISO), `deletedAt`. Migration in `loadAccounts()` /
+  `loadCustomServices()`.
 
-## 9. Yang TIDAK ikut tersinkron
+## 9. What does NOT sync
 
-- Sesi login / cookie / token (partisi Windows, profil WebView
-  Android, cookie browser web).
-- `lastUrl` Android (halaman terakhir per akun — lokal per device).
-- `activeAccountId` / akun yang sedang dibuka.
-- Tema (gelap/terang).
-- `id` lokal (integer web, string acak native).
+- Login sessions / cookies / tokens (Windows partitions, Android
+  WebView profiles, web browser cookies).
+- Android `lastUrl` (last page per account — local per device).
+- `activeAccountId` / the account currently open.
+- Theme (dark/light).
+- Local `id` (web integer, native random string).
 
-## 10. Cara pakai
+## 10. How to use
 
 ### Web
 
-1. Buka halaman web → bagian **Sinkronisasi**.
-2. **Export sinkronisasi** → unduh `omni-gate-sync.json`.
-   Simpan file itu di tempat aman milikmu sendiri.
-3. Di device / platform lain: **Import sinkronisasi** → pilih
-   file yang sama → baca ringkasan (ditambah / diperbarui /
-   dihapus / konflik / dilewati).
-4. Ulangi dari platform mana pun; file terbaru adalah hasil
-   export terakhir dari platform mana pun. Tidak ada urutan
-   wajib — merge memakai `updatedAt`, bukan urutan export.
+1. Open the web page → the **Sync** section.
+2. **Export sync** → download `omni-gate-sync.json`.
+   Keep that file in a safe place of your own.
+3. On another device / platform: **Import sync** → pick the
+   same file → read the summary (added / updated /
+   deleted / conflicts / skipped).
+4. Repeat from any platform; the newest file is the result of
+   the last export from any platform. There is no required
+   order — the merge uses `updatedAt`, not export order.
 
 ### Windows
 
-Sidebar → tombol **Export sync** (pilih lokasi simpan lewat
-dialog) / **Import sync** (pilih file lewat dialog). Ringkasan
-hasil import tampil di aplikasi.
+Sidebar → **Export sync** button (pick the save location via
+dialog) / **Import sync** (pick the file via dialog). The import
+result summary is shown in the app.
 
 ### Android
 
-Beranda → tombol **Export sync** (pilih lokasi simpan lewat
-Storage Access Framework) / **Import sync** (pilih file lewat
-Storage Access Framework). Ringkasan hasil import tampil
-sebagai Toast/dialog.
+Home → **Export sync** button (pick the save location via the
+Storage Access Framework) / **Import sync** (pick the file via
+the Storage Access Framework). The import result summary is shown
+as a Toast/dialog.
 
-### Alur dua arah (contoh)
+### Two-way flow (example)
 
-1. Tambah akun di Windows → Export sync di Windows.
-2. Import file itu di web → akun muncul di web.
-3. Edit label akun itu di web → Export sync di web.
-4. Import file itu di Windows → label ikut berubah (karena
-   `updatedAt` web lebih baru).
+1. Add an account on Windows → Export sync on Windows.
+2. Import that file on the web → the account appears on the web.
+3. Edit that account's label on the web → Export sync on the web.
+4. Import that file on Windows → the label changes too (because
+   the web `updatedAt` is newer).
 
-## 11. Batasan v1 (jujur)
+## 11. v1 limitations (honest)
 
-- Manual, file-based — bukan realtime dan bukan otomatis.
-  Pengguna yang memindahkan file-nya sendiri.
-- Bila dua device mengubah akun yang sama dan export-import
-  dilakukan dengan `updatedAt` yang sama persis, yang menang
-  adalah data lokal (dihitung sebagai konflik di ringkasan).
-- Jam device yang salah (maju/mundur jauh) bisa membuat merge
-  salah arah — LWW percaya pada `updatedAt`. Pastikan jam
-  device benar.
-- Akun yang dihapus permanen dengan cara lama (sebelum sync v1,
-  hard-delete) tidak bisa menyebarkan penghapusannya — hanya
-  penghapusan sesudah sync v1 (tombstone) yang menyebar.
-- Tombstone disimpan selamanya di v1 (tidak ada purge otomatis),
-  supaya penghapusan tidak hilang sebelum sempat di-import di
-  device lain.
+- Manual, file-based — not realtime and not automatic.
+  The user moves the file themselves.
+- If two devices change the same account and export-import is
+  done with exactly the same `updatedAt`, the local data wins
+  (counted as a conflict in the summary).
+- A device clock that is wrong (far ahead/behind) can make the
+  merge go the wrong way — LWW trusts `updatedAt`. Make sure
+  device clocks are correct.
+- Accounts permanently deleted the old way (before sync v1,
+  hard-delete) cannot propagate their deletion — only deletions
+  after sync v1 (tombstones) propagate.
+- Tombstones are kept forever in v1 (no automatic purge),
+  so a deletion is not lost before it has been imported on
+  another device.

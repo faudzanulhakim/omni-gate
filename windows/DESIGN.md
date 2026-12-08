@@ -1,4 +1,4 @@
-# DESIGN.md — Omni Gate, arah "Papan Saklar"
+# DESIGN.md — Omni Gate, "Papan Saklar" direction
 
 ## Design Read
 
@@ -65,60 +65,64 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 - Deep_scan tokens note: the vibe delta is a tokens-subscore effect — the scanner counts the 8 mandated service identity colors, both theme palettes, and misreads the CSS id selectors `#addBtn` / `#accountList` as hex colors; copy, code, and genericness subscores are 0 and structure is 15.
 - Android carries the same tokens in Kotlin (colors as rgb() values, 4/10dp corners, mono badges); the detector targets web files, so Android was verified by build + aapt2, not by a detector score.
 
-## Sinkronisasi v1 (Windows)
+## Sync v1 (Windows)
 
-- Tombol Export sync / Import sync di footer sidebar (dialog
-  save/open). Logika murni di `src/sync.js` (build/merge/validasi/
-  migrasi); tidak mengubah partisi sesi, tracker blocker, atau
-  allowlist domain.
-- Layanan custom kini didukung (disimpan di store, disintesis jadi
-  ServiceDef dari URL-nya) supaya akun custom dari web/Android bisa
-  dibuka di sini. Spesifikasi lengkap: `docs/SYNC.md`.
+- Export sync / Import sync buttons in the sidebar footer (save/
+  open dialogs). Pure logic in `src/sync.js` (build/merge/validate/
+  migrate); it does not change session partitions, the tracker
+  blocker, or the domain allowlist.
+- Custom services are now supported (stored in the store,
+  synthesized into a ServiceDef from their URL) so custom accounts
+  from web/Android can be opened here. Full spec: `docs/SYNC.md`.
 
 ## Control Deck v2 (2026-12-07, slopbane pass)
 
-Evolusi "Papan Saklar" dari web v2, di-port ke Windows tanpa mengubah
-`main.js` (partisi sesi, tracker blocker, allowlist, IPC sync utuh).
+Evolution of "Papan Saklar" from web v2, ported to Windows without
+changing `main.js` (session partitions, tracker blocker, allowlist,
+sync IPC intact).
 
-- Token v2: ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E
-  satu-satunya warna aksi; tema gelap #0E0E11 / #17171C, aksen tetap
-  kuning. Hard offset shadows saja (2/4/6px, tanpa blur/glow/gradasi),
-  radii hanya 6/10/14. Space Grotesk display + JetBrains Mono angka/
-  label (keduanya sudah di-bundle di `src/fonts/`).
-- Ledger Line: `<dl id="ledger">` 3 sel di sidebar — Akun / Layanan
-  terpakai / Favorit, sel pertama berisi aksen.
-- The Breakout: akun favorit dirender sekali di band gelap #101014
-  "★ Saklar utama" + Sticker Tag jumlah (tidak diduplikasi di panel,
-  supaya penomoran Ctrl+N tetap unik).
-- Panel layanan: kartu border 2px ink, radius 14, hard shadow, garis
-  atas warna brand 5px + kotak identitas + Sticker Tag jumlah akun
-  miring -2deg.
-- Marquee Band: strip ticker nama layanan di bawah brand (animasi
-  28s linear, dimatikan total di `prefers-reduced-motion`).
-- Filter chip: "Semua / ★ Favorit / per layanan (dengan jumlah)",
-  scroll horizontal, chip aktif ink + hard shadow; memengaruhi band
-  dan panel.
-- Dialog: border ink 2px, radius 14, hard shadow 6px, tetap centered
-  (desktop); baru: Escape dan klik backdrop menutup dialog.
-- Sengaja tidak di-port: grid 2 kolom panel (sidebar hanya 304px,
-  panel kanan ditempati WebContentsView), hero besar, pencarian teks
-  + Ctrl+K (tidak ada search box; filter chip menutupi kebutuhan),
-  toggle favorit per akun (tidak ada IPC `toggle-favorite` — favorit
-  masuk lewat import sync dari web), tombol "Tambah layanan" dan
-  copy-login-hint (keduanya memang tidak ditampilkan di UI Windows).
-- `windows/index.html` (root) adalah duplikat byte-identik dari
-  `src/index.html`; yang di-load app adalah `src/index.html`
-  (`main.js` memuat `path.join(__dirname, 'index.html')`). Keduanya
-  dijaga tetap sama supaya tidak drift.
-- Detector slopbane (Rust + Python, hasil identik) pada file UI yang
-  berubah: 22/100, 0 hard, 0 quality, 2 purpose + 12 advisory
-  (web v2: 19/100). Sisa temuan terjustifikasi: `side-tab` x2 adalah
-  false positive (pembatas ink sidebar dan divider Ledger Line),
-  `marquee` x9 + `infinite-animation` adalah Marquee Band (signature
-  move yang dideklarasikan), `missing-og-image` tidak relevan
-  (Electron, tanpa link preview), `no-motion` di renderer.js false
-  positive (transisi ada di CSS index.html). Skor 22 di atas ambang
-  ship-gate 10; gate penuh (render Electron) belum dijalankan.
-- Diperbaiki: `SIDEBAR_W` di main.js disamakan ke 304px (lebar CSS sidebar),
-  dan penomoran Ctrl+N sekarang mengikuti urutan render yang sama dengan
-  nomor badge (favorit dulu, lalu per layanan) lewat `visibleAccountOrder()`.
+- Token v2: ink #101014 on paper #F4F1E8, signal yellow #FFD02E
+  the only action color; dark theme #0E0E11 / #17171C, accent still
+  yellow. Hard offset shadows only (2/4/6px, no blur/glow/gradients),
+  radii only 6/10/14. Space Grotesk display + JetBrains Mono numbers/
+  labels (both already bundled in `src/fonts/`).
+- Ledger Line: `<dl id="ledger">` with 3 cells in the sidebar — Accounts
+  / Services in use / Favorites, the first cell holding the accent.
+- The Breakout: favorite accounts rendered once in a dark #101014 band
+  "★ Main switchboard" + a count Sticker Tag (not duplicated in the
+  panels, so the Ctrl+N numbering stays unique).
+- Service panels: 2px ink border cards, radius 14, hard shadow,
+  5px brand-color top stripe + identity square + slanted -2deg
+  account-count Sticker Tag.
+- Marquee Band: a service-name ticker strip under the brand (28s
+  linear animation, fully disabled under `prefers-reduced-motion`).
+- Filter chips: "All / ★ Favorites / per service (with count)",
+  horizontal scroll, active chip ink + hard shadow; affects the band
+  and the panels.
+- Dialogs: 2px ink border, radius 14, 6px hard shadow, still centered
+  (desktop); new: Escape and backdrop click close the dialog.
+- Deliberately not ported: the 2-column panel grid (sidebar is only
+  304px, the right panel is occupied by the WebContentsView), the
+  large hero, text search + Ctrl+K (no search box; the filter chips
+  cover the need), per-account favorite toggles (no `toggle-favorite`
+  IPC — favorites arrive via sync import from the web), the "Add
+  service" button and copy-login-hint (neither is shown in the
+  Windows UI).
+- `windows/index.html` (root) is a byte-identical duplicate of
+  `src/index.html`; the app loads `src/index.html`
+  (`main.js` loads `path.join(__dirname, 'index.html')`). Both are
+  kept identical so they do not drift.
+- Slopbane detector (Rust + Python, identical results) on the changed
+  UI files: 22/100, 0 hard, 0 quality, 2 purpose + 12 advisory
+  (web v2: 19/100). Remaining findings, justified: `side-tab` x2 are
+  false positives (the sidebar ink divider and the Ledger Line
+  divider), `marquee` x9 + `infinite-animation` are the Marquee Band
+  (a declared signature move), `missing-og-image` is irrelevant
+  (Electron, no link previews), `no-motion` in renderer.js is a false
+  positive (the transitions are in the index.html CSS). Score 22 is
+  above the ship-gate bar of 10; the full gate (rendered Electron)
+  has not been run yet.
+- Fixed: `SIDEBAR_W` in main.js was aligned to 304px (the CSS sidebar
+  width), and Ctrl+N numbering now follows the same render order as
+  the badge numbers (favorites first, then per service) via
+  `visibleAccountOrder()`.

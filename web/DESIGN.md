@@ -26,12 +26,13 @@ launcher; true per-account sessions live in the Android/Windows apps.
   Remaining advisories: long single file, repeated mutation blocks,
   a useEffect/refetch false positive, 
 
-## Sinkronisasi v1
+## Sync v1
 
-- Bagian "Sinkronisasi" di bawah ringkasan akun: tombol Export
-  (unduh `omni-gate-sync.json`) dan Import (pilih file, tampilkan
-  ringkasan Ditambah / Diperbarui / Dihapus / Konflik / Dilewati).
-- Spesifikasi lengkap: `docs/SYNC.md`. Aturan merge sama dengan
-  Windows/Android (LWW per `syncId`, tombstone, layanan dulu baru akun).
-- Akun dan layanan custom memakai soft-delete (`deletedAt`) supaya
-  penghapusan ikut tersinkron; daftar tidak menampilkan tombstone.
+- The "Sync" section below the account summary: an Export button
+  (downloads `omni-gate-sync.json`) and Import (pick a file, show
+  the Added / Updated / Deleted / Conflicts / Skipped summary).
+- Full spec: `docs/SYNC.md`. The merge rules are the same as
+  Windows/Android (LWW per `syncId`, tombstones, services first
+  then accounts).
+- Accounts and custom services use soft-delete (`deletedAt`) so
+  deletions sync too; the list does not show tombstones.

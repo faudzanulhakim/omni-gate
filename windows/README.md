@@ -1,67 +1,60 @@
 # Omni Gate (Windows)
 
-Aplikasi desktop Windows satu jendela untuk banyak akun AI — versi Windows dari
-Omni Gate (Android), meniru pola aplikasi referensi: sidebar akun di kiri,
-layanan berjalan di panel kanan, pindah akun cepat dengan Ctrl+1 s/d Ctrl+9, dan
-tiap akun tetap pada halamannya walaupun ditinggal pindah ke akun lain.
+A single-window Windows desktop app for many AI accounts — the
+Windows version of Omni Gate (Android), following the reference
+app pattern: account sidebar on the left, the service running in
+the right panel, fast account switching with Ctrl+1 through
+Ctrl+9, and each account staying on its page even after you
+switch away to another account.
 
-Muse adalah layanan utama (pertama), diikuti ChatGPT, Gemini, Claude, Copilot,
-Perplexity, DeepSeek, dan Grok. Tanpa batas jumlah akun, tanpa lisensi/premium.
+Muse is the primary (first) service, followed by ChatGPT, Gemini,
+Claude, Copilot, Perplexity, DeepSeek, and Grok. No limit on the
+number of accounts, no license/premium.
 
-- Nama aplikasi: `Omni Gate`, appId `com.orion.multiaiakun.windows`, versi 1.0.1
-- Teknologi: Electron — setiap akun memakai partisi sesi persisten terpisah
-  (`persist:ai-<layanan>-<idAkun>`), jadi cookies & login tiap akun benar-benar
-  terpisah dan banyak akun bisa login bersamaan di satu aplikasi.
-- Paket distribusi: `Omni-Gate-Windows.zip` (portable, ekstrak lalu jalankan
-  `Omni Gate.exe` di dalamnya — tidak perlu install).
+- App name: `Omni Gate`, appId `com.orion.multiaiakun.windows`, version 1.0.1
+- Technology: Electron — each account uses a separate persistent
+  session partition (`persist:ai-<service>-<accountId>`), so each
+  account's cookies & logins are truly separated and many accounts
+  can be logged in at the same time in one app.
+- Distribution package: `Omni-Gate-Windows.zip` (portable, extract
+  and run `Omni Gate.exe` inside — no install needed).
 
-## Fitur
+## Features
 
-- Sidebar: akun dikelompokkan per layanan, avatar lingkaran berwarna, akun aktif tersorot
-- Tambah akun: dialog simpel satu kolom nama, label default "Akun 1", "Akun 2", ...
-- Ganti nama / hapus akun dari tombol di baris akun (hapus juga membersihkan data
-  sesi partisi akun itu: storage, cache, dan auth cache)
-- Pindah akun: klik, atau Ctrl+1 s/d Ctrl+9 mengikuti urutan daftar akun;
-  view tiap akun tetap hidup di latar (disembunyikan, bukan dimatikan), jadi akun
-  yang ditinggal di tengah konfirmasi login kembali persis seperti semula
-- Toolbar: kembali, maju, beranda layanan, muat ulang, buka di browser bawaan
-- Popup login (window.open dari domain yang diizinkan) dibuka sebagai jendela
-  dengan sesi akun yang sama supaya alur OAuth tidak putus, dan jendela popup
-  itu ikut terpasangi penjaga navigasi yang sama
-- Navigasi/popup ke domain di luar allowlist diblokir diam-diam di dalam
-  aplikasi (v1.0.1) — tidak lagi diteruskan ke browser bawaan. Domain tracker
-  (doubleclick.net, snapchat.com, facebook.net, googleadservices.com,
-  googlesyndication.com, bat.bing.com, ads.linkedin.com) ada di denylist
-  khusus dan juga dibatalkan di level jaringan per partisi sesi. Satu-satunya
-  jalan keluar ke browser bawaan adalah tombol toolbar "buka di browser"
-  yang diklik pengguna sendiri
-- Unduhan tersimpan ke folder Downloads; upload file di chat memakai dialog file bawaan
-- Tema gelap/terang tersimpan; daftar akun tersimpan sebagai JSON di folder
-  userData aplikasi (`multi-ai-akun.json`)
+- Sidebar: accounts grouped per service, colored circle avatars, active account highlighted
+- Add account: a simple one-column name dialog, default label "Account 1", "Account 2", ...
+- Rename / delete account from the buttons on the account row (delete also wipes that account's partition session data: storage, cache, and auth cache)
+- Switch accounts: click, or Ctrl+1 through Ctrl+9 following the account list order; each account's view stays alive in the background (hidden, not killed), so an account left in the middle of a login confirmation returns exactly as it was
+- Toolbar: back, forward, service home, reload, open in the default browser
+- Login popups (window.open from an allowed domain) open as a window with the same account session so the OAuth flow does not break, and that popup window gets the same navigation guard installed
+- Navigation/popups to domains outside the allowlist are silently blocked inside the app (v1.0.1) — no longer forwarded to the default browser. Tracker domains (doubleclick.net, snapchat.com, facebook.net, googleadservices.com, googlesyndication.com, bat.bing.com, ads.linkedin.com) are on a special denylist and are also cancelled at the network level per session partition. The only way out to the default browser is the toolbar "open in browser" button clicked by the user themselves
+- Downloads are saved to the Downloads folder; file uploads in chat use the native file dialog
+- Dark/light theme is saved; the account list is saved as JSON in the app's userData folder (`multi-ai-akun.json`)
 
-## Menjalankan dari source
+## Running from source
 
-Prasyarat: Node.js LTS.
+Prerequisite: Node.js LTS.
 
 ```bat
 npm install
 npm start
 ```
 
-## Build paket Windows (zip portable)
+## Build the Windows package (portable zip)
 
 ```bat
 npm install
 npm run dist
 ```
 
-Hasilnya di folder `dist\` (file `.zip` berisi folder aplikasi win64 dengan
-`Omni Gate.exe`). Salin juga zip itu ke root folder proyek ini sebagai
-`Omni-Gate-Windows.zip`.
+The output is in the `dist\` folder (a `.zip` file containing the
+win64 app folder with `Omni Gate.exe`). Also copy that zip to this
+project's root folder as `Omni-Gate-Windows.zip`.
 
-## Catatan
+## Notes
 
-Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic,
-Microsoft, xAI, DeepSeek, atau Perplexity. Build ini dibuat dan diverifikasi
-secara statis di Linux (isi paket, metadata, dan arsip app diperiksa); aplikasi
-belum dijalankan di Windows — pengujian pertama dilakukan oleh pengguna di PC-nya.
+Unofficial app. Not affiliated with Meta, OpenAI, Google, Anthropic,
+Microsoft, xAI, DeepSeek, or Perplexity. This build was created and
+verified statically on Linux (package contents, metadata, and the
+app archive were checked); the app has not been run on Windows yet —
+first testing is done by the user on their own PC.

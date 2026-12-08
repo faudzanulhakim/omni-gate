@@ -1,12 +1,12 @@
 'use strict';
 
-// Daftar layanan: halaman utama + domain yang boleh dibuka di dalam aplikasi
-// (termasuk domain login / IdP tiap layanan). Pencocokan bersifat suffix:
-// entri 'facebook.com' juga mencakup www./m./l./lm./graph.facebook.com, dst.
-// Domain di luar daftar ini DIBLOKIR diam-diam (tidak pernah diteruskan ke
-// browser bawaan); domain tracker (doubleclick.net, snapchat.com,
-// facebook.net, ...) ada di denylist terpisah di main.js dan tidak boleh
-// masuk daftar ini.
+// Service list: home page + domains allowed to open inside the app
+// (including each service's login / IdP domains). Matching is suffix-based:
+// an entry 'facebook.com' also covers www./m./l./lm./graph.facebook.com, etc.
+// Domains outside this list are BLOCKED silently (never forwarded to the
+// default browser); tracker domains (doubleclick.net, snapchat.com,
+// facebook.net, ...) live in a separate denylist in main.js and must not
+// be added to this list.
 const SERVICES = [
   {
     id: 'muse',

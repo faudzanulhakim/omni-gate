@@ -54,10 +54,10 @@ data class Account(
     var name: String,
     var lastUrl: String? = null,
     // --- Omni-Gate Sync v1 (docs/SYNC.md) ---
-    // syncId/serviceSyncId/updatedAt/deletedAt adalah identitas & jam sync.
-    // loginHint/plan/note/favorite TIDAK ditampilkan di UI Android, tapi
-    // disimpan supaya round-trip ke web/Windows tidak menghilangkan data
-    // yang dibuat di platform lain. lastUrl tetap lokal, tidak ikut sync.
+    // syncId/serviceSyncId/updatedAt/deletedAt are the sync identity & clock.
+    // loginHint/plan/note/favorite are NOT shown in the Android UI, but
+    // are stored so a round-trip to web/Windows does not lose data
+    // created on another platform. lastUrl stays local, it does not sync.
     val syncId: String = "",
     val serviceSyncId: String? = null,
     var updatedAt: String = "",
@@ -128,8 +128,9 @@ class MainActivity : Activity() {
     private var accounts: MutableList<Account> = mutableListOf()
     private var customServices: MutableList<CustomService> = mutableListOf()
     private var dark: Boolean = false
+    private var locale: String = "id"
 
-    // palette (diisi ulang sesuai tema)
+    // palette (refilled per theme)
     private var cBg = 0
     private var cPanel = 0
     private var cText = 0
@@ -170,14 +171,14 @@ class MainActivity : Activity() {
                 val host = try { URI(custom.url).host } catch (e: Exception) { null } ?: custom.url
                 return ServiceDef(custom.id, custom.name, custom.url, listOf(host), custom.color)
             }
-            // Layanan custom tidak dikenal (mis. terhapus di device lain):
-            // fallback ke layanan pertama seperti perilaku lama untuk id tak dikenal.
+            // Unknown custom service (e.g. deleted on another device):
+            // fall back to the first service, like the old behavior for unknown ids.
             return SERVICES[0]
         }
         return SERVICES.first { it.id == id }
     }
 
-    /** Semua layanan yang tampil di beranda: bawaan + custom yang aktif. */
+    /** All services shown on the home screen: built-in + active custom ones. */
     private fun allServices(): List<ServiceDef> {
         val customs = customServices.filter { it.deletedAt == null }.map { custom ->
             val host = try { URI(custom.url).host } catch (e: Exception) { null } ?: custom.url
@@ -190,16 +191,24 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    // UI language: 'en' | 'id', default 'id' (the language the app shipped
+    // with), stored in SharedPreferences next to the theme. Every
+    // user-visible string goes through t() (AppStrings).
+    private fun t(key: String, vararg pairs: Pair<String, String>): String =
+        AppStrings.get(locale, key, *pairs)
+
     // ---------------- lifecycle ----------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // targetSdk 35 = edge-to-edge wajib: konten digambar sampai ke bawah status bar.
-        // Kita tangani sendiri insets-nya di root (lihat setOnApplyWindowInsetsListener di bawah),
-        // supaya tidak ada konten yang tertutup status/navigation bar.
+        // targetSdk 35 = edge-to-edge is mandatory: content is drawn under the status bar.
+        // We handle the insets ourselves at the root (see setOnApplyWindowInsetsListener below),
+        // so no content ends up hidden under the status/navigation bar.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         prefs = getSharedPreferences("multi_ai_akun", MODE_PRIVATE)
         dark = prefs.getBoolean("dark", false)
+        locale = prefs.getString("locale", "id") ?: "id"
+        if (locale != "en" && locale != "id") locale = "id"
         applyPalette()
         loadAccounts()
         loadCustomServices()
@@ -211,8 +220,8 @@ class MainActivity : Activity() {
 
         root = FrameLayout(this)
         root.setBackgroundColor(cBg)
-        // Beri padding sebesar status bar + navigation bar + cutout di root,
-        // jadi toolbar/tombol selalu mulai DI BAWAH status bar dan bisa diklik.
+        // Pad the root by the status bar + navigation bar + cutout,
+        // so the toolbar/buttons always start BELOW the status bar and stay clickable.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -235,23 +244,20 @@ class MainActivity : Activity() {
 
         if (!multiProfile) {
             AlertDialog.Builder(this)
-                .setTitle("WebView perlu diperbarui")
-                .setMessage(
-                    "Aplikasi ini butuh Android System WebView versi terbaru agar login tiap akun terpisah. " +
-                        "Perbarui lewat Play Store lalu buka ulang aplikasi. Tanpa itu, semua akun akan berbagi sesi login yang sama."
-                )
-                .setPositiveButton("Buka Play Store") { _, _ ->
+                .setTitle(t("webview.updateTitle"))
+                .setMessage(t("webview.updateMessage"))
+                .setPositiveButton(t("webview.openStore")) { _, _ ->
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")))
                     } catch (e: ActivityNotFoundException) {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview")))
                     }
                 }
-                .setNegativeButton("Nanti saja", null)
+                .setNegativeButton(t("webview.later"), null)
                 .show()
         }
 
-        // Pulihkan akun yang terakhir dibuka (mis. setelah ganti tema)
+        // Restore the last opened account (e.g. after a theme change)
         val lastOpen = prefs.getString("open_account_id", null)
         if (lastOpen != null) {
             accounts.firstOrNull { it.id == lastOpen && it.deletedAt == null }?.let { openAccount(it, restore = true) }
@@ -281,9 +287,9 @@ class MainActivity : Activity() {
                     contentResolver.openOutputStream(data.data!!)?.use { out ->
                         out.write(buildSyncPayload(accounts, customServices).toString().toByteArray(Charsets.UTF_8))
                     }
-                    Toast.makeText(this, "File sync berhasil diekspor", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("sync.exported"), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Gagal mengekspor file sync", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("sync.exportFailed"), Toast.LENGTH_SHORT).show()
                 }
             }
             return
@@ -316,11 +322,11 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    // ---------------- tema & komponen kecil ----------------
+    // ---------------- theme & small components ----------------
 
     private fun applyPalette() {
-        // Token Control Deck v2 (web/client/src/theme.css): ink #101014 di atas
-        // paper #F4F1E8, kuning sinyal #FFD02E satu-satunya warna aksi.
+        // Control Deck v2 tokens (web/client/src/theme.css): ink #101014 on
+        // paper #F4F1E8, signal yellow #FFD02E the only action color.
         cAccent = Color.rgb(255, 208, 46); cAccentText = Color.rgb(16, 16, 20)
         if (dark) {
             cBg = Color.rgb(14, 14, 17); cBgDeep = Color.rgb(8, 8, 10)
@@ -343,18 +349,18 @@ class MainActivity : Activity() {
         }
         window.statusBarColor = cBg
         window.navigationBarColor = cBg
-        // Area di belakang status bar (edge-to-edge) ikut warna latar, bukan hitam bawaan.
+        // The area behind the status bar (edge-to-edge) follows the background color, not the default black.
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(cBg))
-        // Ikon status bar kontras dengan latar tema.
+        // Status bar icons contrast with the theme background.
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
     }
 
-    // Control Deck v2: hard offset shadow saja (tanpa blur/glow/gradasi).
-    // Di native, offset diwujudkan sebagai lapis warna tinta di belakang
-    // panel (LayerDrawable), BUKAN elevation — jadi tidak ada blur.
+    // Control Deck v2: hard offset shadow only (no blur/glow/gradient).
+    // In native UI, the offset is an ink-colored layer behind the
+    // panel (LayerDrawable), NOT elevation — so there is no blur.
     private fun hardOffsetDrawable(fill: Int, radiusDp: Int, offsetDp: Int, strokeColor: Int = 0, strokeDp: Int = 0): android.graphics.drawable.LayerDrawable {
         val shadow = GradientDrawable().apply { setColor(cShadow); cornerRadius = dp(radiusDp).toFloat() }
         val face = GradientDrawable().apply {
@@ -370,16 +376,16 @@ class MainActivity : Activity() {
     private fun panelBg(radius: Int = 14): android.graphics.drawable.LayerDrawable =
         hardOffsetDrawable(cPanel, radius, 4, cBorderStrong, 2)
 
-    // Aturan atas kartu layanan (v2): strip warna brand 5dp, sudut atas
-    // mengikuti radius panel. Brand hanya muncul di sini + kotak identitas.
+    // Service card top rule (v2): 5dp brand-color strip, top corners
+    // follow the panel radius. Brand appears only here + the identity box.
     private fun topRuleBg(color: Int, radiusDp: Int = 14): GradientDrawable = GradientDrawable().apply {
         setColor(color)
         val r = dp(radiusDp).toFloat()
         cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
     }
 
-    // Tipografi v2: display tebal + mono untuk angka/label. Pakai typeface
-    // sistem yang sudah tersedia (sans-serif-black / monospace), tanpa font baru.
+    // v2 typography: heavy display + mono for numbers/labels. Uses
+    // system typefaces that are already available (sans-serif-black / monospace), no new fonts.
     private fun displayTypeface(): Typeface =
         try { Typeface.create("sans-serif-black", Typeface.BOLD) } catch (e: Exception) { Typeface.DEFAULT_BOLD }
 
@@ -406,8 +412,8 @@ class MainActivity : Activity() {
         this.text = text; textSize = 14f; isAllCaps = false
         setTextColor(if (primary) cAccentText else cText)
         if (primary) setTypeface(typeface, Typeface.BOLD)
-        // v2: tombol hard offset (radius 6, offset 2dp); saat ditekan offset
-        // hilang seolah tombol "masuk" — tanpa animasi/elevation blur.
+        // v2: hard offset button (radius 6, offset 2dp); when pressed the offset
+        // disappears as if the button "sinks in" — no animation/elevation blur.
         val normal = if (primary) hardOffsetDrawable(cAccent, 6, 2, cAccentText, 2)
             else hardOffsetDrawable(cPanel, 6, 2, cLine, 1)
         val pressed = if (primary) rectBg(cAccentText, 6, cAccentText, 2) else rectBg(cLine, 6, cLine, 1)
@@ -436,7 +442,15 @@ class MainActivity : Activity() {
         recreate()
     }
 
-    // ---------------- data akun ----------------
+    private fun toggleLocale() {
+        locale = if (locale == "id") "en" else "id"
+        prefs.edit().putString("locale", locale).apply()
+        // Same pattern as toggleTheme: recreate rebuilds the whole UI in the
+        // new language immediately (and restores the open account).
+        recreate()
+    }
+
+    // ---------------- account data ----------------
 
     private fun loadAccounts() {
         accounts.clear()
@@ -446,8 +460,8 @@ class MainActivity : Activity() {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                // Migrasi Sync v1 (§8): record lama tanpa syncId/updatedAt
-                // diberi UUID baru + waktu migrasi, tanpa mengubah id/lastUrl/profil.
+                // Sync v1 migration (§8): old records without syncId/updatedAt
+                // get a new UUID + migration time, without changing id/lastUrl/profile.
                 var syncId = if (o.has("syncId") && !o.isNull("syncId")) o.optString("syncId", "") else ""
                 var updatedAt = if (o.has("updatedAt") && !o.isNull("updatedAt")) o.optString("updatedAt", "") else ""
                 if (syncId.isBlank()) { syncId = newSyncId(); migrated = true }
@@ -455,7 +469,7 @@ class MainActivity : Activity() {
                 val serviceId = o.getString("serviceId")
                 var serviceSyncId: String? = if (o.has("serviceSyncId") && !o.isNull("serviceSyncId")) o.optString("serviceSyncId", "") else null
                 if (serviceSyncId.isNullOrBlank()) {
-                    // Turunkan dari kunci lokal "custom-<syncId>" bila field belum ada.
+                    // Derive from the local "custom-<syncId>" key when the field is missing.
                     serviceSyncId = if (serviceId.startsWith("custom-")) serviceId.removePrefix("custom-") else null
                 }
                 accounts.add(
@@ -474,7 +488,7 @@ class MainActivity : Activity() {
                 )
             }
         } catch (e: Exception) {
-            // data rusak -> mulai kosong
+            // corrupt data -> start empty
         }
         if (migrated) saveAccounts()
     }
@@ -485,8 +499,8 @@ class MainActivity : Activity() {
             val o = JSONObject()
             o.put("id", a.id); o.put("serviceId", a.serviceId); o.put("name", a.name)
             if (a.lastUrl != null) o.put("lastUrl", a.lastUrl)
-            // Field sync (termasuk tombstone: akun terhapus tetap tersimpan
-            // dengan deletedAt agar ikut ter-export, SYNC.md §6 aturan 9).
+            // Sync fields (including tombstones: deleted accounts stay stored
+            // with deletedAt so they are exported too, SYNC.md §6 rule 9).
             o.put("syncId", a.syncId)
             if (a.serviceSyncId != null) o.put("serviceSyncId", a.serviceSyncId) else o.put("serviceSyncId", JSONObject.NULL)
             o.put("updatedAt", a.updatedAt)
@@ -530,7 +544,7 @@ class MainActivity : Activity() {
                 )
             }
         } catch (e: Exception) {
-            // data rusak -> mulai kosong
+            // corrupt data -> start empty
         }
         if (migrated) saveCustomServices()
     }
@@ -559,7 +573,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_EXPORT_SYNC)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "Tidak ada aplikasi penyimpanan file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, t("sync.noStorageApp"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -571,75 +585,78 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_IMPORT_SYNC)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "Tidak ada aplikasi pemilih file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, t("sync.noPickerApp"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun importSyncFile(uri: Uri) {
         val bytes: ByteArray = try {
             contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: run { Toast.makeText(this, "Gagal membaca file sync", Toast.LENGTH_SHORT).show(); return }
+                ?: run { Toast.makeText(this, t("sync.readFailed"), Toast.LENGTH_SHORT).show(); return }
         } catch (e: Exception) {
-            Toast.makeText(this, "Gagal membaca file sync", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, t("sync.readFailed"), Toast.LENGTH_SHORT).show()
             return
         }
         if (bytes.size > MAX_SYNC_FILE_BYTES) {
-            Toast.makeText(this, "File sync terlalu besar (maks 1 MB)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("sync.tooLarge"), Toast.LENGTH_LONG).show()
             return
         }
         val root: JSONObject = try {
             JSONObject(String(bytes, Charsets.UTF_8))
         } catch (e: Exception) {
-            Toast.makeText(this, "File sync tidak valid: bukan JSON", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("sync.invalidNotJson"), Toast.LENGTH_LONG).show()
             return
         }
         val errors = validateSyncPayload(root)
         if (errors.isNotEmpty()) {
-            Toast.makeText(this, "File sync tidak valid: ${errors.joinToString("; ")}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("sync.invalidWithErrors", "errors" to errors.joinToString("; ") { code -> t("sync.err.$code") }), Toast.LENGTH_LONG).show()
             return
         }
         val summary = mergeSyncPayload(accounts, customServices, root)
         saveAccounts()
         saveCustomServices()
-        // Hapus profil WebView akun yang baru jadi tombstone dalam merge ini.
+        // Delete the WebView profile of accounts that newly became tombstones in this merge.
         if (multiProfile) {
             for (id in summary.purgedAccountIds) {
                 val acc = accounts.firstOrNull { it.id == id } ?: continue
                 try {
                     ProfileStore.getInstance().deleteProfile(profileName(acc))
-                } catch (e: Exception) { /* abaikan */ }
+                } catch (e: Exception) { /* ignore */ }
             }
         }
-        // Merge mengganti entri list dengan copy baru, jadi cek status akun
-        // yang sedang dibuka lewat list (bukan lewat referensi lama).
+        // The merge replaces list entries with new copies, so check the status of the
+        // currently open account via the list (not via the old reference).
         val currentInList = currentAccount?.let { cur -> accounts.firstOrNull { it.id == cur.id } }
         if (currentInList?.deletedAt != null) showHome() else buildHome()
         AlertDialog.Builder(this)
-            .setTitle("Import sync selesai")
+            .setTitle(t("sync.importTitle"))
             .setMessage(
-                "Ditambah: ${summary.added}\n" +
-                    "Diperbarui: ${summary.updated}\n" +
-                    "Dihapus: ${summary.deleted}\n" +
-                    "Konflik: ${summary.conflicts}\n" +
-                    "Dilewati: ${summary.skipped}\n" +
-                    "Layanan ditambah: ${summary.servicesAdded}\n" +
-                    "Layanan diperbarui: ${summary.servicesUpdated}\n" +
-                    "Layanan dihapus: ${summary.servicesDeleted}"
+                t(
+                    "sync.importSummary",
+                    "added" to summary.added.toString(),
+                    "updated" to summary.updated.toString(),
+                    "deleted" to summary.deleted.toString(),
+                    "conflicts" to summary.conflicts.toString(),
+                    "skipped" to summary.skipped.toString(),
+                    "servicesAdded" to summary.servicesAdded.toString(),
+                    "servicesUpdated" to summary.servicesUpdated.toString(),
+                    "servicesDeleted" to summary.servicesDeleted.toString()
+                )
             )
-            .setPositiveButton("OK", null)
+            .setPositiveButton(t("sync.ok"), null)
             .show()
     }
 
-    // ---------------- Control Deck v2: potongan beranda ----------------
+    // ---------------- Control Deck v2: home screen pieces ----------------
 
-    // Ledger Line (v2): 3 sel statistik — total akun, total layanan, favorit.
-    // Sel pertama berisi aksen kuning; angka memakai mono tebal.
+    // Ledger Line (v2): 3 stat cells — total accounts, total services, favorites.
+    // The first cell is filled with accent yellow; numbers use bold mono.
     private fun ledgerView(): View {
         val live = accounts.filter { it.deletedAt == null }
         val stats = listOf(
-            Triple(live.size.toString(), "AKUN", true),
-            Triple(allServices().size.toString(), "LAYANAN", false),
-            Triple(live.count { it.favorite }.toString(), "FAVORIT", false)
+            Triple(live.size.toString(), t("ledger.accounts"), true),
+            Triple(allServices().size.toString(), t("ledger.services"), false),
+            Triple(live.count { it.favorite }.toString(), t("ledger.favorites"), false)
         )
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -663,8 +680,8 @@ class MainActivity : Activity() {
         return row
     }
 
-    // Marquee Band (v2): strip nama layanan. Di Android disederhanakan jadi
-    // strip statis yang bisa di-scroll horizontal — tanpa animasi marquee.
+    // Marquee Band (v2): service-name strip. On Android it is simplified to
+    // a static strip that scrolls horizontally — no marquee animation.
     private fun marqueeView(): View {
         val names = allServices().joinToString("   ★   ") { it.name.uppercase() }
         val scroll = HorizontalScrollView(this).apply {
@@ -683,8 +700,8 @@ class MainActivity : Activity() {
         return scroll
     }
 
-    // The Breakout (v2): akun favorit sebagai band gelap terbalik
-    // ("Saklar utama"). Null bila belum ada akun favorit.
+    // The Breakout (v2): favorite accounts as an inverted dark band
+    // ("Main switch"). Null when there are no favorite accounts yet.
     private fun favoritesBand(): View? {
         val favs = accounts.filter { it.favorite && it.deletedAt == null }
         if (favs.isEmpty()) return null
@@ -693,7 +710,7 @@ class MainActivity : Activity() {
             background = rectBg(cSurfaceInvert, 14, cSurfaceInvert, 0)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        band.addView(mono("★  SAKLAR UTAMA", 12f, cAccent, true).apply { letterSpacing = 0.12f })
+        band.addView(mono(t("fav.band"), 12f, cAccent, true).apply { letterSpacing = 0.12f })
         for (acc in favs) {
             val svc = serviceOf(acc.serviceId)
             val row = LinearLayout(this).apply {
@@ -710,7 +727,7 @@ class MainActivity : Activity() {
             box.addView(label(acc.name, 14f, cTextInvert, true))
             box.addView(mono(svc.name.uppercase(), 11f, cMutedInvert, true).apply { letterSpacing = 0.1f })
             row.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
-            val openBtn = smallButton("Buka", primary = true)
+            val openBtn = smallButton(t("account.open"), primary = true)
             openBtn.setOnClickListener { openAccount(acc) }
             row.addView(openBtn)
             band.addView(row)
@@ -718,8 +735,8 @@ class MainActivity : Activity() {
         return band
     }
 
-    // Chip filter (v2): scroll horizontal, satu chip per layanan + "Semua",
-    // masing-masing dengan jumlah akun. Chip aktif berisi aksen kuning.
+    // Filter chips (v2): horizontal scroll, one chip per service + "All",
+    // each with an account count. The active chip is filled with accent yellow.
     private fun filterChipsView(): View {
         val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val row = LinearLayout(this).apply {
@@ -728,7 +745,7 @@ class MainActivity : Activity() {
         }
         val live = accounts.filter { it.deletedAt == null }
         val chips = mutableListOf<Pair<String?, String>>()
-        chips.add(null to "Semua (${live.size})")
+        chips.add(null to t("filter.all", "n" to live.size.toString()))
         for (svc in allServices()) {
             val n = live.count { it.serviceId == svc.id }
             chips.add(svc.id to "${svc.name} ($n)")
@@ -756,14 +773,14 @@ class MainActivity : Activity() {
     private fun showPickServiceDialog() {
         val svcs = allServices()
         AlertDialog.Builder(this)
-            .setTitle("Tambah akun — pilih layanan")
+            .setTitle(t("add.pickService"))
             .setItems(svcs.map { it.name }.toTypedArray()) { _, which -> showAddAccountDialog(svcs[which]) }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(t("common.cancel"), null)
             .show()
     }
 
-    // Dialog bottom-sheet (v2: dialog HP tampil sebagai bottom-sheet).
-    // Tanpa dependency baru: Dialog biasa dengan gravity BOTTOM + sudut atas 14dp.
+    // Bottom-sheet dialog (v2: phone dialogs appear as a bottom sheet).
+    // No new dependency: a plain Dialog with gravity BOTTOM + 14dp top corners.
     private fun showBottomSheet(title: String, content: View, positiveText: String, onPositive: () -> Unit) {
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -783,7 +800,7 @@ class MainActivity : Activity() {
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(12), 0, dp(12)) })
         val dialog = android.app.Dialog(this)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val cancelBtn = smallButton("Batal")
+        val cancelBtn = smallButton(t("common.cancel"))
         cancelBtn.setOnClickListener { dialog.dismiss() }
         row.addView(cancelBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(4), 0) })
         val okBtn = smallButton(positiveText, primary = true)
@@ -799,7 +816,7 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    // ---------------- layar beranda ----------------
+    // ---------------- home screen ----------------
 
     private fun buildHome() {
         homeContainer.removeAllViews()
@@ -812,28 +829,31 @@ class MainActivity : Activity() {
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleBox.addView(mono("CONTROL DECK", 11f, cMuted, true).apply { letterSpacing = 0.14f })
         titleBox.addView(label("Omni Gate", 28f, cText, true).apply { typeface = displayTypeface() })
-        titleBox.addView(label("Satu pintu untuk semua akun AI kamu", 14f, cMuted))
+        titleBox.addView(label(t("app.tagline"), 14f, cMuted))
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        val themeBtn = smallButton(if (dark) "Tema terang" else "Tema gelap")
+        val themeBtn = smallButton(t(if (dark) "theme.light" else "theme.dark"))
         themeBtn.setOnClickListener { toggleTheme() }
         header.addView(themeBtn)
+        val langBtn = smallButton(t("lang.button"))
+        langBtn.setOnClickListener { toggleLocale() }
+        header.addView(langBtn)
         homeContainer.addView(header)
 
-        // Baris sync (di bawah header, dekat tombol Tema).
+        // Sync row (below the header, near the Theme button).
         val syncRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), dp(4), dp(16), dp(4))
         }
-        val exportBtn = smallButton("Export sync")
+        val exportBtn = smallButton(t("export.title"))
         exportBtn.setOnClickListener { exportSync() }
         syncRow.addView(exportBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(4), 0) })
-        val importBtn = smallButton("Import sync")
+        val importBtn = smallButton(t("import.title"))
         importBtn.setOnClickListener { importSync() }
         syncRow.addView(importBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
         homeContainer.addView(syncRow)
 
-        // Control Deck v2: ledger statistik, strip layanan, band favorit,
-        // tombol tambah akun menonjol, lalu chip filter.
+        // Control Deck v2: stat ledger, service strip, favorites band,
+        // prominent add-account button, then filter chips.
         homeContainer.addView(ledgerView())
         homeContainer.addView(marqueeView())
         favoritesBand()?.let { band ->
@@ -848,17 +868,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
         }
-        val addMainBtn = smallButton("+ Tambah Akun", primary = true)
+        val addMainBtn = smallButton(t("home.addAccount"), primary = true)
         addMainBtn.setOnClickListener { showPickServiceDialog() }
         addWrap.addView(addMainBtn, LinearLayout.LayoutParams(-1, -2))
         homeContainer.addView(addWrap)
         homeContainer.addView(filterChipsView())
 
         if (!multiProfile) {
-            val warn = label(
-                "Perhatian: Android System WebView di HP ini belum mendukung profil terpisah. Perbarui WebView lewat Play Store agar login tiap akun tidak tercampur.",
-                12f, cDanger
-            )
+            val warn = label(t("home.webviewWarning"), 12f, cDanger)
             warn.setPadding(dp(16), dp(4), dp(16), dp(8))
             homeContainer.addView(warn)
         }
@@ -869,7 +886,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(4), dp(12), dp(16))
         }
 
-        // v2: 1 kolom penuh lebar di HP; chip filter memilih layanan yang tampil.
+        // v2: 1 full-width column on phones; the filter chip picks the shown service.
         val visibleServices = allServices().filter { filterServiceId == null || it.id == filterServiceId }
         for (svc in visibleServices) {
             val card = LinearLayout(this).apply {
@@ -877,7 +894,7 @@ class MainActivity : Activity() {
                 background = panelBg()
             }
             val cardParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) }
-            // Aturan atas warna brand (v2): satu-satunya aksen brand di kartu.
+            // Brand-color top rule (v2): the card's only brand accent.
             val rule = View(this).apply { background = topRuleBg(svc.color) }
             card.addView(rule, LinearLayout.LayoutParams(-1, dp(5)).apply { setMargins(0, 0, dp(4), 0) })
             val body = LinearLayout(this).apply {
@@ -886,7 +903,7 @@ class MainActivity : Activity() {
             }
             card.addView(body)
 
-            // Tombstone (deletedAt != null) tidak tampil.
+            // Tombstones (deletedAt != null) are not shown.
             val svcAccounts = accounts.filter { it.serviceId == svc.id && it.deletedAt == null }
             val head = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -901,9 +918,9 @@ class MainActivity : Activity() {
             nameBox.addView(label(svc.name, 16f, cText, true))
             nameBox.addView(label(URI(svc.home).host ?: svc.home, 12f, cMuted))
             head.addView(nameBox, LinearLayout.LayoutParams(0, -2, 1f))
-            // Sticker Tag (v2): jumlah akun, tag kuning miring -2 derajat.
+            // Sticker Tag (v2): account count, yellow tag tilted -2 degrees.
             val countTag = TextView(this).apply {
-                text = "${svcAccounts.size} AKUN"; textSize = 11f; setTextColor(cAccentText)
+                text = t("service.count", "n" to svcAccounts.size.toString()); textSize = 11f; setTextColor(cAccentText)
                 typeface = Typeface.MONOSPACE; setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 background = rectBg(cAccent, 6, cAccentText, 2)
@@ -911,13 +928,13 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(4), dp(8), dp(4))
             }
             head.addView(countTag, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) })
-            val addBtn = smallButton("+ Tambah akun", primary = true)
+            val addBtn = smallButton(t("home.addAccountService"), primary = true)
             addBtn.setOnClickListener { showAddAccountDialog(svc) }
             head.addView(addBtn)
             body.addView(head)
 
             if (svcAccounts.isEmpty()) {
-                val empty = label("Belum ada akun. Ketuk Tambah akun untuk membuat profil login baru.", 14f, cMuted)
+                val empty = label(t("home.emptyService"), 14f, cMuted)
                 empty.setPadding(0, dp(10), 0, dp(2))
                 body.addView(empty)
             } else {
@@ -928,10 +945,7 @@ class MainActivity : Activity() {
             list.addView(card, cardParams)
         }
 
-        val disc = label(
-            "Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.",
-            12f, cMuted
-        )
+        val disc = label(t("home.disclaimer"), 12f, cMuted)
         disc.setPadding(dp(4), dp(10), dp(4), 0)
         list.addView(disc)
 
@@ -945,7 +959,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
         }
-        // Rel kiri warna layanan (Ledger Line) + lencana nomor kuning mono (Numbered Steps)
+        // Service-color left rail (Ledger Line) + yellow mono number badge (Numbered Steps)
         val rail = View(this).apply { setBackgroundColor(svc.color) }
         row.addView(rail, LinearLayout.LayoutParams(dp(3), -1).apply { setMargins(0, 0, dp(10), 0) })
         val badge = TextView(this).apply {
@@ -959,11 +973,11 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(label(acc.name, 14f, cText, true))
         val sub = acc.lastUrl?.let { try { URI(it).host } catch (e: Exception) { null } }
-        val subLabel = label(if (sub != null) "Terakhir dibuka: $sub" else "Belum pernah dibuka", 12f, cMuted)
+        val subLabel = label(if (sub != null) t("account.lastOpened", "host" to sub) else t("account.neverOpened"), 12f, cMuted)
         subLabel.typeface = Typeface.MONOSPACE
         box.addView(subLabel)
         row.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
-        val openBtn = smallButton("Buka", primary = true)
+        val openBtn = smallButton(t("account.open"), primary = true)
         openBtn.setOnClickListener { openAccount(acc) }
         row.addView(openBtn)
         row.setOnLongClickListener {
@@ -977,7 +991,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAccountMenu(acc: Account, svc: ServiceDef) {
-        val items = arrayOf("Buka", "Ganti nama", "Hapus akun")
+        val items = arrayOf(t("account.open"), t("account.rename"), t("account.delete"))
         AlertDialog.Builder(this)
             .setTitle(acc.name)
             .setItems(items) { _, which ->
@@ -991,19 +1005,19 @@ class MainActivity : Activity() {
     }
 
     private fun showAddAccountDialog(svc: ServiceDef) {
-        // Satu kolom nama saja, terisi label default berikutnya: "Akun 1", "Akun 2", ...
+        // A single name column, prefilled with the next default label: "Account 1", "Account 2", ...
         val nextNum = accounts.count { it.serviceId == svc.id && it.deletedAt == null } + 1
         val input = EditText(this).apply {
-            setText("Akun $nextNum")
+            setText(t("add.defaultName", "n" to nextNum.toString()))
             setSelectAllOnFocus(true)
-            hint = "Nama akun"
+            hint = t("add.hint")
             setTextColor(cText)
             setHintTextColor(cMuted)
             background = rectBg(cPanel, 6, cLine, 1)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        showBottomSheet("Tambah akun ${svc.name}", input, "Tambah") {
-            val name = input.text.toString().trim().ifEmpty { "Akun $nextNum" }
+        showBottomSheet(t("add.title", "service" to svc.name), input, t("add.ok")) {
+            val name = input.text.toString().trim().ifEmpty { t("add.defaultName", "n" to nextNum.toString()) }
             val acc = Account(
                 UUID.randomUUID().toString().take(12), svc.id, name, null,
                 syncId = newSyncId(),
@@ -1016,7 +1030,7 @@ class MainActivity : Activity() {
             if (multiProfile) {
                 try {
                     ProfileStore.getInstance().getOrCreateProfile(profileName(acc))
-                } catch (e: Exception) { /* profil dibuat saat pertama dibuka */ }
+                } catch (e: Exception) { /* profile is created when first opened */ }
             }
             openAccount(acc)
         }
@@ -1031,7 +1045,7 @@ class MainActivity : Activity() {
             background = rectBg(cPanel, 6, cLine, 1)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        showBottomSheet("Ganti nama akun", input, "Simpan") {
+        showBottomSheet(t("rename.title"), input, t("rename.ok")) {
             val name = input.text.toString().trim()
             if (name.isNotEmpty()) {
                 acc.name = name
@@ -1045,14 +1059,14 @@ class MainActivity : Activity() {
 
     private fun confirmDelete(acc: Account, svc: ServiceDef) {
         AlertDialog.Builder(this)
-            .setTitle("Hapus \"${acc.name}\"?")
-            .setMessage("Login dan data akun ${svc.name} ini di aplikasi akan dihapus dari profilnya.")
-            .setPositiveButton("Hapus") { _, _ ->
+            .setTitle(t("delete.title", "name" to acc.name))
+            .setMessage(t("delete.message", "service" to svc.name))
+            .setPositiveButton(t("delete.ok")) { _, _ ->
                 if (currentAccount?.id == acc.id) {
                     showHome()
                 }
-                // Soft-delete Sync v1: jadi tombstone (tetap tersimpan agar
-                // penghapusan ikut ter-export), profil WebView tetap dihapus.
+                // Sync v1 soft-delete: becomes a tombstone (stays stored so
+                // the deletion is exported), the WebView profile is still deleted.
                 val now = nowIso()
                 acc.deletedAt = now
                 acc.updatedAt = now
@@ -1060,22 +1074,22 @@ class MainActivity : Activity() {
                 if (multiProfile) {
                     try {
                         ProfileStore.getInstance().deleteProfile(profileName(acc))
-                    } catch (e: Exception) { /* abaikan */ }
+                    } catch (e: Exception) { /* ignore */ }
                 }
                 buildHome()
-                Toast.makeText(this, "Akun dihapus", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, t("account.deleted"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(t("common.cancel"), null)
             .show()
     }
 
-    // ---------------- layar browsing ----------------
+    // ---------------- browsing screen ----------------
 
     private fun buildBrowserShell() {
         browserContainer.setBackgroundColor(cBg)
 
-        // Toolbar DUA baris: satu baris berisi 6 tombol terbukti desak-desakan di layar HP
-        // sampai kepotong dan tidak bisa diklik. Baris 1 = navigasi akun, baris 2 = aksi halaman.
+        // TWO-row toolbar: one row of 6 buttons proved too cramped on phone screens
+        // to the point of clipping and being unclickable. Row 1 = account navigation, row 2 = page actions.
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -1084,10 +1098,10 @@ class MainActivity : Activity() {
         val toolbarMain = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        val backBtn = smallButton("‹ Daftar")
+        val backBtn = smallButton(t("browser.back"))
         backBtn.setOnClickListener { showHome() }
         toolbarMain.addView(backBtn)
-        // Sticker Tag: nama layanan aktif, tag persegi aksen miring -2 derajat
+        // Sticker Tag: active service name, rectangular accent tag tilted -2 degrees
         serviceSticker = TextView(this).apply {
             textSize = 12f; setTextColor(cAccentText)
             setTypeface(typeface, Typeface.BOLD)
@@ -1103,20 +1117,23 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         toolbarMain.addView(browserTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        val themeBtn = smallButton("Tema")
+        val themeBtn = smallButton(t("theme.button"))
         themeBtn.setOnClickListener { toggleTheme() }
         toolbarMain.addView(themeBtn)
+        val langBtn = smallButton(t("lang.button"))
+        langBtn.setOnClickListener { toggleLocale() }
+        toolbarMain.addView(langBtn)
         toolbar.addView(toolbarMain)
 
         val toolbarActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        val homeBtn = smallButton("Beranda")
+        val homeBtn = smallButton(t("browser.home"))
         homeBtn.setOnClickListener {
             currentAccount?.let { webStack.lastOrNull()?.loadUrl(serviceOf(it.serviceId).home) }
         }
         toolbarActions.addView(homeBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, dp(8), dp(4), 0) })
-        val reloadBtn = smallButton("Muat ulang")
+        val reloadBtn = smallButton(t("browser.reload"))
         reloadBtn.setOnClickListener { webStack.lastOrNull()?.reload() }
         toolbarActions.addView(reloadBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(8), 0, 0) })
         toolbar.addView(toolbarActions)
@@ -1152,7 +1169,7 @@ class MainActivity : Activity() {
         for ((idx, sib) in siblings.withIndex()) {
             val active = sib.id == acc.id
             val chip = Button(this).apply {
-                // Chip bernomor persegi untuk ganti akun cepat (setara Ctrl+1/Ctrl+2 di versi Windows)
+                // Square numbered chip for fast account switching (like Ctrl+1/Ctrl+2 on Windows)
                 text = "${idx + 1}. ${sib.name}"; textSize = 12f; isAllCaps = false
                 typeface = Typeface.MONOSPACE
                 if (active) setTypeface(typeface, Typeface.BOLD)
@@ -1173,7 +1190,7 @@ class MainActivity : Activity() {
             chipRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
         }
         val addChip = Button(this).apply {
-            text = "+ Tambah"; textSize = 12f; isAllCaps = false
+            text = t("browser.addChip"); textSize = 12f; isAllCaps = false
             typeface = Typeface.MONOSPACE
             setTextColor(cText)
             background = GradientDrawable().apply {
@@ -1207,9 +1224,9 @@ class MainActivity : Activity() {
         val wv = createWebView(acc)
         webStack.add(wv)
         webContainer.addView(wv, FrameLayout.LayoutParams(-1, -1))
-        // Selalu lanjutkan dari halaman terakhir akun ini (tersimpan di lastUrl setiap halaman selesai dimuat),
-        // supaya berpindah akun tidak menghilangkan progres login/halaman yang sedang dibuka.
-        // Sesi login sendiri persisten lewat profil WebView per akun.
+        // Always resume from this account's last page (saved in lastUrl every time a page finishes loading),
+        // so switching accounts does not lose login progress / the page being viewed.
+        // The login session itself persists via the per-account WebView profile.
         val startUrl = acc.lastUrl ?: svc.home
         wv.loadUrl(startUrl)
     }
@@ -1233,7 +1250,7 @@ class MainActivity : Activity() {
                 val store = ProfileStore.getInstance()
                 store.getOrCreateProfile(profileName(acc))
                 WebViewCompat.setProfile(wv, profileName(acc))
-            } catch (e: Exception) { /* fallback profil default */ }
+            } catch (e: Exception) { /* fall back to the default profile */ }
         }
         with(wv.settings) {
             javaScriptEnabled = true
@@ -1259,7 +1276,7 @@ class MainActivity : Activity() {
         try {
             cm.setAcceptCookie(true)
             cm.setAcceptThirdPartyCookies(wv, true)
-        } catch (e: Exception) { /* abaikan */ }
+        } catch (e: Exception) { /* ignore */ }
 
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1330,24 +1347,24 @@ class MainActivity : Activity() {
         wv.setDownloadListener { url, _, _, _, _ ->
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (e: Exception) { /* abaikan */ }
+            } catch (e: Exception) { /* ignore */ }
         }
         return wv
     }
 
-    /** true = ditangani di luar / diblokir dari WebView, false = muat di WebView */
+    /** true = handled outside / blocked from the WebView, false = load in the WebView */
     private fun handleNavigation(url: Uri, svc: ServiceDef): Boolean {
         val scheme = url.scheme?.lowercase() ?: return true
         if (scheme == "http" || scheme == "https") {
             val host = url.host?.lowercase() ?: return true
             val allowed = svc.domains.any { d -> host == d || host.endsWith(".$d") }
             if (allowed) return false
-            // Domain di luar allowlist (termasuk beacon tracker seperti
-            // doubleclick.net / snapchat.com yang muncul saat login):
-            // blokir diam-diam, JANGAN diteruskan ke browser eksternal.
+            // Domains outside the allowlist (including tracker beacons like
+            // doubleclick.net / snapchat.com that appear during login):
+            // block silently, do NOT forward to the external browser.
             return true
         }
-        // Skema lain (intent:, tel:, mailto:, market:, whatsapp:, dll)
+        // Other schemes (intent:, tel:, mailto:, market:, whatsapp:, etc.)
         return try {
             val intent = if (scheme == "intent") {
                 Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME)

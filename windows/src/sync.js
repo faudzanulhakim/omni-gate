@@ -1,17 +1,17 @@
 'use strict';
 
-// Omni-Gate Sync v1 — logika sync file-based, MURNI (tanpa Electron).
-// Satu-satunya dependensi: node:crypto (untuk UUID).
-// Dipakai oleh windows/src/main.js. Aturan mengikuti docs/SYNC.md:
-// identitas = syncId, merge last-write-wins per syncId, layanan dulu
-// baru akun, tombstone (soft-delete) ikut tersinkron, tidak pernah
-// menghapus data lokal yang lebih baru.
+// Omni-Gate Sync v1 — file-based sync logic, PURE (no Electron).
+// Only dependency: node:crypto (for UUIDs).
+// Used by windows/src/main.js. Rules follow docs/SYNC.md:
+// identity = syncId, last-write-wins merge per syncId, services first
+// then accounts, tombstones (soft-deletes) sync along, never
+// deleting newer local data.
 //
-// Keputusan field lintas platform: Windows tidak punya UI untuk
-// loginHint / plan / note / favorite, tapi field-field itu DISIMPAN
-// sebagai field opsional di objek akun Windows (bukan ditampilkan),
-// supaya tidak hilang saat round-trip Windows -> web/Android.
-// buildSyncPayload mengekspornya, mergeSyncPayload menyimpannya.
+// Cross-platform field decision: Windows has no UI for
+// loginHint / plan / note / favorite, but those fields are STORED
+// as optional fields on Windows account objects (not displayed),
+// so they survive a Windows -> web/Android round-trip.
+// buildSyncPayload exports them, mergeSyncPayload keeps them.
 
 const crypto = require('node:crypto');
 
@@ -58,11 +58,11 @@ function isHttpUrl(v) {
     (v.startsWith('http://') || v.startsWith('https://'));
 }
 
-// Normalisasi + validasi satu record akun incoming (SYNC.md §7).
-// Kembalikan record ternormalisasi, atau null bila tidak valid (skipped).
-// Field yang tidak dikenal diabaikan; field opsional yang hilang diisi default.
-// builtinServiceIds (bila diberikan): serviceId bawaan yang tidak ada di
-// daftar itu ditolak, supaya ketiga platform menolak akun yatim dengan sama.
+// Normalize + validate one incoming account record (SYNC.md §7).
+// Return the normalized record, or null when invalid (skipped).
+// Unknown fields are ignored; missing optional fields get defaults.
+// builtinServiceIds (when given): built-in serviceIds not in
+// the list are rejected, so all three platforms reject orphan accounts the same way.
 function normalizeAccountRecord(rec, builtinServiceIds) {
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
   if (!isNonEmptyString(rec.syncId)) return null;
@@ -71,9 +71,9 @@ function normalizeAccountRecord(rec, builtinServiceIds) {
   if (deletedAt !== null && parseTime(deletedAt) === null) return null;
   if (!isNonEmptyString(rec.serviceId)) return null;
 
-  // Bentuk payload yang sah: serviceId "custom" + serviceSyncId.
-  // Bentuk "custom-<syncId>" tidak pernah dihasilkan exporter mana pun,
-  // tapi diterima secara defensif: suffix dipakai sebagai serviceSyncId.
+  // Valid payload shape: serviceId "custom" + serviceSyncId.
+  // The "custom-<syncId>" shape is never produced by any exporter,
+  // but is accepted defensively: the suffix is used as serviceSyncId.
   let serviceId = rec.serviceId;
   let serviceSyncId = rec.serviceSyncId === undefined ? null : rec.serviceSyncId;
   if (serviceId === 'custom') {
@@ -116,7 +116,7 @@ function normalizeAccountRecord(rec, builtinServiceIds) {
   };
 }
 
-// Normalisasi + validasi satu record layanan custom incoming (SYNC.md §7).
+// Normalize + validate one incoming custom service record (SYNC.md §7).
 function normalizeServiceRecord(rec) {
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
   if (!isNonEmptyString(rec.syncId)) return null;
@@ -136,7 +136,7 @@ function normalizeServiceRecord(rec) {
   };
 }
 
-// Perbandingan isi (di luar updatedAt) untuk deteksi konflik §6 aturan 4.
+// Content comparison (excluding updatedAt) for conflict detection, §6 rule 4.
 function accountContentEqual(local, incoming) {
   const localServiceId = isCustomServiceKey(local.serviceId)
     ? 'custom'
@@ -163,11 +163,11 @@ function serviceContentEqual(local, incoming) {
 
 // ---------- migrasi (SYNC.md §8) ----------
 
-// Migrasi in-place: tiap akun / custom service tanpa syncId diberi UUID
-// baru, updatedAt = createdAt bila ada dan valid, kalau tidak = waktu
-// migrasi, deletedAt = null bila undefined. Akun custom (serviceId
-// "custom-<syncId>") diberi serviceSyncId dari suffix bila kosong.
-// id lokal, sesi, dan partisi TIDAK diubah. Kembalikan true bila ada perubahan.
+// In-place migration: every account / custom service without a syncId gets a new UUID,
+// updatedAt = createdAt when present and valid, otherwise = migration
+// time, deletedAt = null when undefined. Custom accounts (serviceId
+// "custom-<syncId>") get serviceSyncId from the suffix when empty.
+// Local ids, sessions, and partitions are NOT changed. Return true when anything changed.
 function ensureSyncFields(store) {
   if (!store || typeof store !== 'object') return false;
   if (!Array.isArray(store.accounts)) store.accounts = [];
@@ -223,11 +223,11 @@ function ensureSyncFields(store) {
 
 // ---------- export (SYNC.md §1–§4) ----------
 
-// Bangun payload sync dari store lokal. Akun + layanan terurut syncId,
-// TERMASUK tombstone (supaya penghapusan ikut tersebar). Akun builtin:
-// serviceId as-is + serviceSyncId null. Akun custom: serviceId "custom"
-// + serviceSyncId. loginHint/plan/note/favorite diambil dari field
-// opsional akun bila ada, kalau tidak default kosong/false.
+// Build the sync payload from the local store. Accounts + services sorted by syncId,
+// INCLUDING tombstones (so deletions spread too). Built-in accounts:
+// serviceId as-is + serviceSyncId null. Custom accounts: serviceId "custom"
+// + serviceSyncId. loginHint/plan/note/favorite come from the account's
+// optional fields when present, otherwise empty/false defaults.
 function buildSyncPayload(store, exportedBy) {
   const accounts = (store && Array.isArray(store.accounts) ? store.accounts : [])
     .filter((a) => a && isNonEmptyString(a.syncId))
@@ -274,31 +274,31 @@ function buildSyncPayload(store, exportedBy) {
 
 // ---------- validasi top-level (SYNC.md §7) ----------
 
-// Validasi ketat top-level. Penolakan seluruh file hanya untuk:
-// format/version/array yang salah. JSON tidak valid dan ukuran > 1 MB
-// ditangani pemanggil (parse / stat) sebelum fungsi ini dipanggil.
+// Strict top-level validation. The whole file is rejected only for:
+// wrong format/version/arrays. Invalid JSON and size > 1 MB
+// are handled by the caller (parse / stat) before this function runs.
 function validateSyncPayload(obj) {
   const errors = [];
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return { ok: false, errors: ['File sync harus berupa objek JSON.'] };
+    return { ok: false, errors: ['notObject'] };
   }
-  if (obj.format !== 'omni-gate-sync') errors.push('format harus "omni-gate-sync".');
-  if (obj.version !== 1) errors.push('version harus 1.');
-  if (!Array.isArray(obj.accounts)) errors.push('accounts harus berupa array.');
-  if (!Array.isArray(obj.services)) errors.push('services harus berupa array.');
+  if (obj.format !== 'omni-gate-sync') errors.push('badFormat');
+  if (obj.version !== 1) errors.push('badVersion');
+  if (!Array.isArray(obj.accounts)) errors.push('badAccounts');
+  if (!Array.isArray(obj.services)) errors.push('badServices');
   return { ok: errors.length === 0, errors };
 }
 
 // ---------- merge (SYNC.md §6) ----------
 
-// Terapkan merge LWW per syncId: layanan dulu, baru akun.
-// Mutasi store.accounts / store.customServices (customServices dibuat
-// bila belum ada). Tidak pernah menghapus data lokal yang lebih baru.
-// options.builtinServiceIds (opsional): daftar kunci layanan bawaan yang
-// diterima; bila tidak diberikan, serviceId apa pun yang non-kosong diterima.
-// Kembalikan { summary, purgedAccounts } — purgedAccounts = akun yang
-// BARU menjadi tombstone dalam merge ini (main.js menutup view +
-// membersihkan sesinya).
+// Apply the LWW merge per syncId: services first, then accounts.
+// Mutates store.accounts / store.customServices (customServices is created
+// when missing). Never deletes newer local data.
+// options.builtinServiceIds (optional): the list of accepted built-in service keys;
+// when not given, any non-empty serviceId is accepted.
+// Return { summary, purgedAccounts } — purgedAccounts = accounts that
+// NEWLY became tombstones in this merge (main.js closes their view +
+// clears their session).
 function mergeSyncPayload(store, payload, options) {
   const builtinServiceIds =
     options && Array.isArray(options.builtinServiceIds)
@@ -317,7 +317,7 @@ function mergeSyncPayload(store, payload, options) {
   const incomingServices = Array.isArray(payload && payload.services) ? payload.services : [];
   const incomingAccounts = Array.isArray(payload && payload.accounts) ? payload.accounts : [];
 
-  // 1) Layanan dulu.
+  // 1) Services first.
   for (const rec of incomingServices) {
     const n = normalizeServiceRecord(rec);
     if (!n) {
@@ -326,7 +326,7 @@ function mergeSyncPayload(store, payload, options) {
     }
     const local = store.customServices.find((s) => s.syncId === n.syncId);
     if (!local) {
-      // Aturan 5: tombstone untuk syncId tak dikenal diabaikan.
+      // Rule 5: tombstones for unknown syncIds are ignored.
       if (n.deletedAt !== null) continue;
       store.customServices.push({
         id: customServiceKey(n.syncId),
@@ -352,11 +352,11 @@ function mergeSyncPayload(store, payload, options) {
       local.deletedAt = n.deletedAt;
       local.id = customServiceKey(n.syncId);
       if (nowTombstone) {
-        // Record yang sudah tombstone tidak dihitung lagi (tidak ada
-        // perubahan yang terlihat); kaskade §6.7 di bawah tetap jalan.
+        // Records that are already tombstones are not counted again (no
+        // visible change); the §6.7 cascade below still runs.
         if (wasActive) summary.servicesDeleted += 1;
-        // Aturan 7: tombstone layanan ikut men-tombstone akunnya yang
-        // updatedAt-nya lebih lama dari tombstone, dengan timestamp sama.
+        // Rule 7: a service tombstone also tombstones its accounts whose
+        // updatedAt is older than the tombstone, with the same timestamp.
         for (const acc of store.accounts) {
           if (acc.deletedAt) continue;
           const accServiceSyncId = isNonEmptyString(acc.serviceSyncId)
@@ -375,23 +375,23 @@ function mergeSyncPayload(store, payload, options) {
         summary.servicesUpdated += 1;
       }
     } else if (incomingTime === localTime) {
-      // Aturan 4: timestamp sama + isi berbeda = konflik, lokal menang.
+      // Rule 4: same timestamp + different content = conflict, local wins.
       if (!serviceContentEqual(local, n)) summary.conflicts += 1;
     }
-    // Aturan 3: incoming lebih lama -> lokal menang, tanpa perubahan.
+    // Rule 3: incoming is older -> local wins, no change.
   }
 
-  // 2) Baru akun.
+  // 2) Then accounts.
   for (const rec of incomingAccounts) {
     const n = normalizeAccountRecord(rec, builtinServiceIds);
     if (!n) {
       summary.skipped += 1;
       continue;
     }
-    // Aturan 6: akun AKTIF yang serviceSyncId-nya menunjuk layanan yang
-    // tidak ada (atau sudah tombstone) setelah merge layanan -> skipped.
-    // Akun tombstone tetap diproses supaya penghapusan bisa menyebar
-    // meski layanannya sudah terhapus.
+    // Rule 6: ACTIVE accounts whose serviceSyncId points at a service that
+    // does not exist (or is tombstoned) after the service merge -> skipped.
+    // Tombstone accounts are still processed so deletions can spread
+    // even when their service is already deleted.
     if (n.deletedAt === null && n.serviceId === 'custom') {
       const svc = store.customServices.find((s) => s.syncId === n.serviceSyncId);
       if (!svc || svc.deletedAt !== null) {
@@ -401,7 +401,7 @@ function mergeSyncPayload(store, payload, options) {
     }
     const local = store.accounts.find((a) => a.syncId === n.syncId);
     if (!local) {
-      // Aturan 5: tombstone untuk syncId tak dikenal diabaikan.
+      // Rule 5: tombstones for unknown syncIds are ignored.
       if (n.deletedAt !== null) continue;
       store.accounts.push({
         id: crypto.randomUUID(),
@@ -434,9 +434,9 @@ function mergeSyncPayload(store, payload, options) {
       local.updatedAt = n.updatedAt;
       local.deletedAt = n.deletedAt;
       if (nowTombstone) {
-        // Record yang sudah tombstone tidak dihitung lagi (tidak ada
-        // perubahan yang terlihat); purgedAccounts hanya untuk yang
-        // baru jadi tombstone (main.js menutup view + sesi untuk itu).
+        // Records that are already tombstones are not counted again (no
+        // visible change); purgedAccounts only lists accounts that
+        // newly became tombstones (main.js closes their view + session).
         if (wasActive) {
           summary.deleted += 1;
           purgedAccounts.push(local);
@@ -447,7 +447,7 @@ function mergeSyncPayload(store, payload, options) {
     } else if (incomingTime === localTime) {
       if (!accountContentEqual(local, n)) summary.conflicts += 1;
     }
-    // Aturan 3: incoming lebih lama -> lokal menang, tanpa perubahan.
+    // Rule 3: incoming is older -> local wins, no change.
   }
 
   return { summary, purgedAccounts };

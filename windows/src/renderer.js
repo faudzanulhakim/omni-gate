@@ -1,12 +1,26 @@
 'use strict';
 
-let state = { accounts: [], activeAccountId: null, theme: 'dark', services: [] };
+// Renderer for the Windows sidebar + toolbar. All user-visible copy comes
+// from the shared string table (i18n.js, loaded before this file) via t();
+// nothing user-facing is hardcoded in Indonesian here. The active locale
+// arrives with the state from main.js, and switching it re-renders the
+// whole UI immediately (set-locale -> sendState -> onState -> render()).
+
+let state = { accounts: [], activeAccountId: null, theme: 'dark', locale: 'id', services: [] };
+
+const t = (key, vars) => window.I18N.t(state.locale, key, vars);
 
 const listEl = document.getElementById('accountList');
 const serviceSelect = document.getElementById('serviceSelect');
+const brandTagline = document.getElementById('brandTagline');
+const brandLogo = document.getElementById('brandLogo');
+const ledgerLine = document.getElementById('ledgerLine');
 const ledgerAccounts = document.getElementById('ledgerAccounts');
 const ledgerServices = document.getElementById('ledgerServices');
 const ledgerFavs = document.getElementById('ledgerFavs');
+const ledgerAccountsLabel = document.getElementById('ledgerAccountsLabel');
+const ledgerServicesLabel = document.getElementById('ledgerServicesLabel');
+const ledgerFavsLabel = document.getElementById('ledgerFavsLabel');
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 const pageTitle = document.getElementById('pageTitle');
@@ -21,10 +35,15 @@ const zoomOutBtn = document.getElementById('zoomOutBtn');
 const zoomInBtn = document.getElementById('zoomInBtn');
 const zoomLabel = document.getElementById('zoomLabel');
 const themeBtn = document.getElementById('themeBtn');
+const langBtn = document.getElementById('langBtn');
 const addBtn = document.getElementById('addBtn');
 const exportSyncBtn = document.getElementById('exportSyncBtn');
 const importSyncBtn = document.getElementById('importSyncBtn');
 const syncStatus = document.getElementById('syncStatus');
+const disclaimerEl = document.getElementById('disclaimer');
+const placeholderTitle = document.getElementById('placeholderTitle');
+const placeholderBody = document.getElementById('placeholderBody');
+const placeholderHint = document.getElementById('placeholderHint');
 
 function svgIcon(paths, size) {
   const s = size || 18;
@@ -53,11 +72,61 @@ function serviceOf(account) {
 }
 
 function applyTheme() {
-  // Tombol tema di footer sekarang ikon saja (tanpa teks), biar hemat tempat.
+  // The footer theme button is icon-only (no text) to save space.
   document.body.classList.toggle('light', state.theme === 'light');
   themeBtn.innerHTML = state.theme === 'light' ? ICON.sun : ICON.moon;
-  themeBtn.title = state.theme === 'light' ? 'Tema terang — klik untuk tema gelap' : 'Tema gelap — klik untuk tema terang';
+  themeBtn.title = state.theme === 'light' ? t('theme.lightTitle') : t('theme.darkTitle');
   themeBtn.setAttribute('aria-label', themeBtn.title);
+}
+
+// Static (non-list) copy: brand, ledger labels, toolbar, footer, placeholder,
+// modal chrome. Re-applied on every render so a locale switch re-renders
+// the whole UI immediately.
+function applyStrings() {
+  document.documentElement.lang = state.locale;
+  brandTagline.textContent = t('brand.tagline');
+  brandLogo.alt = t('brand.logoAlt');
+  ledgerLine.setAttribute('aria-label', t('ledger.aria'));
+  ledgerAccountsLabel.textContent = t('ledger.accounts');
+  ledgerServicesLabel.textContent = t('ledger.services');
+  ledgerFavsLabel.textContent = t('ledger.favorites');
+  serviceSelect.title = t('service.selectTitle');
+  serviceSelect.setAttribute('aria-label', t('service.selectTitle'));
+  addBtn.innerHTML = ICON.plus + '<span>' + t('add.addAccount') + '</span>';
+  exportSyncBtn.title = t('export.title');
+  exportSyncBtn.setAttribute('aria-label', t('export.title'));
+  importSyncBtn.title = t('import.title');
+  importSyncBtn.setAttribute('aria-label', t('import.title'));
+  themeBtn.title = t('theme.title');
+  themeBtn.setAttribute('aria-label', t('theme.title'));
+  langBtn.textContent = state.locale.toUpperCase();
+  langBtn.title = t('lang.title');
+  langBtn.setAttribute('aria-label', t('lang.aria'));
+  disclaimerEl.textContent = t('disclaimer');
+  backBtn.title = t('toolbar.back');
+  backBtn.setAttribute('aria-label', t('toolbar.back'));
+  fwdBtn.title = t('toolbar.forward');
+  fwdBtn.setAttribute('aria-label', t('toolbar.forward'));
+  reloadBtn.title = t('toolbar.reload');
+  reloadBtn.setAttribute('aria-label', t('toolbar.reload'));
+  homeBtn.title = t('toolbar.home');
+  homeBtn.setAttribute('aria-label', t('toolbar.home'));
+  extBtn.title = t('toolbar.external');
+  extBtn.setAttribute('aria-label', t('toolbar.external'));
+  zoomOutBtn.title = t('zoom.outTitle');
+  zoomOutBtn.setAttribute('aria-label', t('zoom.outAria'));
+  zoomInBtn.title = t('zoom.inTitle');
+  zoomInBtn.setAttribute('aria-label', t('zoom.inAria'));
+  zoomLabel.title = t('zoom.resetTitle');
+  zoomLabel.setAttribute('aria-label', t('zoom.resetAria'));
+  placeholderTitle.textContent = t('placeholder.title');
+  placeholderBody.innerHTML = t('placeholder.body').split('\n').join('<br>');
+  placeholderHint.textContent = t('placeholder.hint');
+  document.getElementById('delTitle').textContent = t('del.title');
+  document.getElementById('nameCancel').textContent = t('name.cancel');
+  document.getElementById('delCancel').textContent = t('del.cancel');
+  document.getElementById('delOk').textContent = t('del.ok');
+  document.getElementById('nameInput').setAttribute('aria-label', t('name.inputAria'));
 }
 
 function renderSticker() {
@@ -99,22 +168,22 @@ function buildAccountRow(account, service, idx) {
   const name = document.createElement('div');
   name.className = 'name';
   name.textContent = account.name;
-  // Baris akun minimalis: nama saja. Nomor sudah ada di badge, layanan
-  // sudah ada di kepala panel, dan Ctrl+1-9 tetap jalan seperti biasa.
+  // Minimalist account row: name only. The number is already in the badge,
+  // the service is already in the panel header, and Ctrl+1-9 keep working.
   meta.append(name);
 
   const renameBtn = document.createElement('button');
   renameBtn.className = 'iconBtn';
   renameBtn.innerHTML = ICON.pencil;
-  renameBtn.title = 'Ganti nama';
-  renameBtn.setAttribute('aria-label', 'Ganti nama akun ' + account.name);
+  renameBtn.title = t('account.renameTitle');
+  renameBtn.setAttribute('aria-label', t('account.renameAria', { name: account.name }));
   renameBtn.addEventListener('click', (e) => { e.stopPropagation(); openNameModal('rename', account); });
 
   const delBtn = document.createElement('button');
   delBtn.className = 'iconBtn danger';
   delBtn.innerHTML = ICON.trash;
-  delBtn.title = 'Hapus akun';
-  delBtn.setAttribute('aria-label', 'Hapus akun ' + account.name);
+  delBtn.title = t('account.deleteTitle');
+  delBtn.setAttribute('aria-label', t('account.deleteAria', { name: account.name }));
   delBtn.addEventListener('click', (e) => { e.stopPropagation(); openDeleteModal(account); });
 
   row.append(rail, badge, meta, renameBtn, delBtn);
@@ -129,6 +198,7 @@ function buildAccountRow(account, service, idx) {
 }
 
 function render() {
+  applyStrings();
   applyTheme();
   renderSticker();
   renderLedger();
@@ -146,30 +216,30 @@ function render() {
   if (!state.accounts.length) {
     const div = document.createElement('div');
     div.id = 'emptyList';
-    div.textContent = 'Belum ada akun. Pilih layanan di atas, lalu ketuk tombol Tambah akun untuk membuat akun pertama.';
+    div.textContent = t('empty.noAccounts');
     listEl.appendChild(div);
     return;
   }
-  // Urutan nomor tampil mengikuti urutan render (band favorit dulu, lalu
-  // panel layanan), sama seperti sebelumnya: nomor dihitung dari daftar
-  // yang tampil, bukan dari urutan simpan.
+  // Displayed-number order follows render order (favorites band first, then
+  // service panels), as before: numbers come from the displayed list,
+  // not from the stored order.
   let globalIndex = 0;
   const nextIndex = () => { globalIndex += 1; return globalIndex; };
 
-  // The Breakout: favorit tampil sekali, di band gelap "Saklar utama",
-  // dan tidak diulang lagi di panel layanannya (sidebar sempit).
+  // The Breakout: favorites shown once, in the dark "Main switch" band,
+  // and not repeated in their service panel (narrow sidebar).
   const favorites = state.accounts.filter((a) => a.favorite);
   if (favorites.length) {
     const band = document.createElement('section');
     band.id = 'favBand';
-    band.setAttribute('aria-label', 'Akun favorit');
+    band.setAttribute('aria-label', t('fav.aria'));
     const head = document.createElement('div');
     head.className = 'favHead';
     const h2 = document.createElement('h2');
-    h2.textContent = '★ Saklar utama';
+    h2.textContent = t('fav.band');
     const tag = document.createElement('span');
     tag.className = 'countTag';
-    tag.textContent = pad2(favorites.length) + ' favorit';
+    tag.textContent = t('fav.count', { count: pad2(favorites.length) });
     head.append(h2, tag);
     band.appendChild(head);
     for (const account of favorites) {
@@ -179,12 +249,12 @@ function render() {
   }
 
   for (const service of state.services) {
-    // Favorit sudah tampil di band; panel hanya berisi akun non-favorit.
+    // Favorites are already in the band; panels hold non-favorites only.
     const accounts = state.accounts.filter((a) => a.serviceId === service.id && !a.favorite);
     if (!accounts.length) continue;
     const panel = document.createElement('section');
     panel.className = 'servicePanel';
-    panel.setAttribute('aria-label', 'Layanan ' + service.name);
+    panel.setAttribute('aria-label', t('service.aria', { name: service.name }));
     const rule = document.createElement('div');
     rule.className = 'panelRule';
     rule.style.background = service.color;
@@ -198,9 +268,9 @@ function render() {
     title.textContent = service.name;
     const tag = document.createElement('span');
     tag.className = 'countTag';
-    // Jumlah akun layanan ini seluruhnya (termasuk favorit yang tampil di
-    // band atas), sama seperti StickerTag panel layanan di web v2.
-    tag.textContent = pad2(state.accounts.filter((a) => a.serviceId === service.id).length) + ' akun';
+    // The service's total account count (including favorites shown in the
+    // top band), same as the web v2 service panel StickerTag.
+    tag.textContent = t('service.count', { count: pad2(state.accounts.filter((a) => a.serviceId === service.id).length) });
     head.append(chip, title, tag);
     panel.append(rule, head);
     for (const account of accounts) {
@@ -218,24 +288,24 @@ const nameOk = document.getElementById('nameOk');
 let nameMode = null;
 
 function openNameModal(kind, account) {
-  // Sembunyikan dulu view akun aktif (native, selalu di atas DOM) supaya
-  // modal ini terlihat dan bisa diklik; dikembalikan di closeNameModal().
+  // Hide the active account view first (native, always above the DOM) so
+  // this modal is visible and clickable; restored in closeNameModal().
   window.api.modalOpen(true);
   if (kind === 'add') {
     const serviceId = serviceSelect.value || 'muse';
     const service = state.services.find((s) => s.id === serviceId);
     const count = state.accounts.filter((a) => a.serviceId === serviceId).length;
     nameMode = { kind: 'add', serviceId };
-    nameTitle.textContent = 'Tambah akun';
-    nameSub.textContent = 'Akun ' + (service ? service.name : '') + ' baru. Loginnya terpisah dari akun lain.';
-    nameInput.value = 'Akun ' + (count + 1);
-    nameOk.textContent = 'Tambah';
+    nameTitle.textContent = t('name.addTitle');
+    nameSub.textContent = t('name.addSub', { service: service ? service.name : '' });
+    nameInput.value = t('account.defaultName', { n: count + 1 });
+    nameOk.textContent = t('name.addOk');
   } else {
     nameMode = { kind: 'rename', account };
-    nameTitle.textContent = 'Ganti nama akun';
+    nameTitle.textContent = t('name.renameTitle');
     nameSub.textContent = '';
     nameInput.value = account.name;
-    nameOk.textContent = 'Simpan';
+    nameOk.textContent = t('name.renameOk');
   }
   nameOverlay.classList.add('show');
   nameInput.focus();
@@ -255,18 +325,17 @@ nameOk.addEventListener('click', async () => {
 });
 document.getElementById('nameCancel').addEventListener('click', closeNameModal);
 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameOk.click(); });
-addBtn.innerHTML = ICON.plus + '<span>Tambah akun</span>';
 addBtn.addEventListener('click', () => openNameModal('add'));
 
 const delOverlay = document.getElementById('delOverlay');
 const delText = document.getElementById('delText');
 let deleteTarget = null;
 function openDeleteModal(account) {
-  // Alasan yang sama seperti openNameModal: view aktif harus disembunyikan
-  // dulu supaya modal hapus terlihat dan bisa diklik.
+  // Same reason as openNameModal: the active view must be hidden first
+  // so the delete modal is visible and clickable.
   window.api.modalOpen(true);
   deleteTarget = account;
-  delText.textContent = 'Hapus "' + account.name + '"? Login dan data akun ini di aplikasi akan dihapus.';
+  delText.textContent = t('del.text', { name: account.name });
   delOverlay.classList.add('show');
 }
 document.getElementById('delCancel').addEventListener('click', () => { delOverlay.classList.remove('show'); deleteTarget = null; window.api.modalOpen(false); });
@@ -277,7 +346,7 @@ document.getElementById('delOk').addEventListener('click', async () => {
   window.api.modalOpen(false);
 });
 
-// Escape menutup dialog; klik backdrop (bukan modalnya) juga menutupnya.
+// Escape closes dialogs; clicking the backdrop (not the modal) closes too.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; window.api.modalOpen(false); }
 });
@@ -309,10 +378,11 @@ zoomOutBtn.addEventListener('click', async () => { const r = await window.api.zo
 zoomInBtn.addEventListener('click', async () => { const r = await window.api.zoom('in'); if (r) renderZoom(r.factor, r.hasView); });
 zoomLabel.addEventListener('click', async () => { const r = await window.api.zoom('reset'); if (r) renderZoom(r.factor, r.hasView); });
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
+langBtn.addEventListener('click', () => window.api.setLocale(state.locale === 'id' ? 'en' : 'id'));
 
-// Status unduhan — umpan balik yang jujur, bukan jendela kosong / diam-diam:
-// nama file saat mulai, persen + MB saat berjalan, dan hasil akhirnya
-// (tersimpan di folder Downloads / gagal). Hilang sendiri 8 detik setelah selesai.
+// Download status — honest feedback, not an empty window / silent download:
+// file name at start, percent + MB while running, and the final result
+// (saved in the Downloads folder / failed). Hides itself 8s after finishing.
 const dlWrap = document.getElementById('dlWrap');
 const dlStatus = document.getElementById('dlStatus');
 const dlFill = document.getElementById('dlFill');
@@ -323,56 +393,65 @@ window.api.onDownload((d) => {
   clearTimeout(dlHideTimer);
   dlWrap.hidden = false;
   if (d.type === 'started') {
-    dlStatus.textContent = 'Mengunduh ' + d.filename + '…';
+    dlStatus.textContent = t('dl.started', { file: d.filename });
     dlFill.style.width = '0%';
   } else if (d.type === 'progress') {
     const pct = d.total > 0 ? Math.round((d.received / d.total) * 100) : 0;
-    dlStatus.textContent = 'Mengunduh ' + d.filename + ' — ' + pct + '% (' +
-      fmtMB(d.received) + ' / ' + fmtMB(d.total) + ')';
+    dlStatus.textContent = t('dl.progress', {
+      file: d.filename, pct, received: fmtMB(d.received), total: fmtMB(d.total),
+    });
     dlFill.style.width = pct + '%';
   } else if (d.type === 'done') {
     if (d.state === 'completed') {
-      dlStatus.textContent = 'Tersimpan: ' + d.filename + ' (folder Downloads)';
+      dlStatus.textContent = t('dl.done', { file: d.filename });
       dlFill.style.width = '100%';
     } else {
-      dlStatus.textContent = 'Gagal mengunduh ' + d.filename + ' (' + d.state + ')';
+      dlStatus.textContent = t('dl.failed', { file: d.filename, state: d.state });
       dlFill.style.width = '0%';
     }
     dlHideTimer = setTimeout(() => { dlWrap.hidden = true; }, 8000);
   }
 });
 
-// Sinkronisasi (Omni-Gate Sync v1, file-based)
-// Akun custom tampil dikelompokkan di bawah layanan custom-nya lewat
-// render() yang sudah mengikuti state.services (termasuk layanan custom
-// yang dikirim main.js); tidak ada perubahan render daftar akun di sini.
+// Sync (Omni-Gate Sync v1, file-based)
+// Custom accounts are grouped under their custom service by render(),
+// which already follows state.services (including custom services sent by
+// main.js); no change to the account list rendering here.
 function formatSummary(s) {
-  return 'Import selesai: Ditambah ' + s.added +
-    ', Diperbarui ' + s.updated +
-    ', Dihapus ' + s.deleted +
-    ', Konflik ' + s.conflicts +
-    ', Dilewati ' + s.skipped +
-    '. Layanan: Ditambah ' + s.servicesAdded +
-    ', Diperbarui ' + s.servicesUpdated +
-    ', Dihapus ' + s.servicesDeleted + '.';
+  return t('sync.summary', {
+    added: s.added, updated: s.updated, deleted: s.deleted,
+    conflicts: s.conflicts, skipped: s.skipped,
+    servicesAdded: s.servicesAdded, servicesUpdated: s.servicesUpdated,
+    servicesDeleted: s.servicesDeleted,
+  });
+}
+
+function syncErrorText(res, failedKey) {
+  if (!res) return t(failedKey, { error: t('sync.unknownError') });
+  if (res.code === 'cancelled') return t(failedKey === 'sync.exportFailed' ? 'sync.exportCancelled' : 'sync.importCancelled');
+  if (res.code === 'file-too-large') return t('sync.fileTooLarge');
+  if (res.code === 'invalid-json') return t('sync.invalidJson');
+  if (res.code === 'invalid-sync') {
+    const details = (res.details || []).map((c) => t('sync.err.' + c)).join(' ');
+    return t('sync.invalidSync', { details });
+  }
+  return t(failedKey, { error: res.error || t('sync.unknownError') });
 }
 
 exportSyncBtn.innerHTML = ICON.upload;
 exportSyncBtn.addEventListener('click', async () => {
-  syncStatus.textContent = 'Mengekspor…';
+  syncStatus.textContent = t('sync.exporting');
   const res = await window.api.exportSync();
-  if (res && res.ok) syncStatus.textContent = 'Tersimpan: ' + res.path;
-  else if (res && res.error === 'Dibatalkan') syncStatus.textContent = 'Export dibatalkan.';
-  else syncStatus.textContent = 'Gagal export: ' + (res && res.error ? res.error : 'tidak diketahui');
+  if (res && res.ok) syncStatus.textContent = t('sync.exported', { path: res.path });
+  else syncStatus.textContent = syncErrorText(res, 'sync.exportFailed');
 });
 
 importSyncBtn.innerHTML = ICON.download;
 importSyncBtn.addEventListener('click', async () => {
-  syncStatus.textContent = 'Mengimpor…';
+  syncStatus.textContent = t('sync.importing');
   const res = await window.api.importSync();
   if (res && res.ok) syncStatus.textContent = formatSummary(res.summary);
-  else if (res && res.error === 'Dibatalkan') syncStatus.textContent = 'Import dibatalkan.';
-  else syncStatus.textContent = 'Gagal import: ' + (res && res.error ? res.error : 'tidak diketahui');
+  else syncStatus.textContent = syncErrorText(res, 'sync.importFailed');
 });
 
 function renderNav(nav) {

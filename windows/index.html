@@ -17,11 +17,11 @@
     font-display: swap;
   }
   /*
-    OMNI-GATE v2 — Control Deck (port Windows dari web/client/src/theme.css)
-    Ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E satu-satunya
-    warna aksi. Hard offset shadows saja (tanpa blur/glow/gradasi),
-    radii hanya 6/10/14. Space Grotesk + JetBrains Mono (sudah di-bundle).
-    Warna brand layanan hanya di kotak identitas + garis atas 5px panel.
+    OMNI-GATE v2 — Control Deck (Windows port of web/client/src/theme.css)
+    Ink #101014 on paper #F4F1E8, signal yellow #FFD02E as the only
+    action color. Hard offset shadows only (no blur/glow/gradient),
+    radii only 6/10/14. Space Grotesk + JetBrains Mono (already bundled).
+    Service brand colors only in the identity box + 5px panel top rule.
   */
   :root {
     --accent: #FFD02E; --accent-hover: #FFDA54; --accent-ink: #101014;
@@ -65,6 +65,7 @@
     display: flex; flex-direction: column;
   }
   #brand { padding: 16px 16px 12px; }
+  #brandLogo { width: 56px; height: 56px; border-radius: 14px; display: block; margin-bottom: 8px; }
   #brand h1 {
     font-family: var(--font-display); font-size: 22px; font-weight: 800;
     letter-spacing: -0.02em; line-height: 1.1;
@@ -72,40 +73,12 @@
   #brand p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
   #brand p .mono { font-family: var(--font-mono); font-size: 12px; }
 
-  /* Marquee Band: strip ticker nama layanan, selalu di bawah brand. */
-  #marquee {
-    overflow: hidden; background: var(--surface-invert); color: var(--text-invert);
-    border-top: 2px solid var(--border); border-bottom: 2px solid var(--border);
-    padding: 6px 0; flex: none;
+  /* Minimalist account summary: one small line of text, no stat boxes. */
+  #ledgerLine {
+    padding: 12px 16px 0; font-family: var(--font-mono); font-size: 12px;
+    color: var(--muted); flex: none;
   }
-  #marqueeTrack {
-    display: flex; width: max-content; align-items: center; gap: 24px; padding-right: 24px;
-    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.14em; white-space: nowrap;
-    animation: og-ticker 28s linear infinite;
-  }
-  #marqueeTrack .tick { display: flex; align-items: center; gap: 24px; }
-  #marqueeTrack .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-  @keyframes og-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-
-  /* Ledger Line: 3 sel statistik, sel pertama berisi aksen. */
-  #ledger {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    border: 2px solid var(--border); border-radius: var(--radius-lg);
-    background: var(--panel); box-shadow: var(--shadow-hard);
-    margin: 12px 16px 0; overflow: hidden; flex: none;
-  }
-  #ledger > div { padding: 10px 8px; }
-  #ledger > div + div { border-left: 2px solid var(--border); }
-  #ledger > div:first-child { background: var(--accent); color: var(--accent-ink); }
-  #ledger .ledgerNum {
-    font-family: var(--font-mono); font-size: 22px; font-weight: 700; line-height: 1;
-  }
-  #ledger .ledgerLabel {
-    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.08em; margin-top: 5px;
-  }
-  #ledger > div:not(:first-child) .ledgerLabel { color: var(--muted); }
+  #ledgerLine span { color: var(--text); font-weight: 700; }
 
   #serviceRow { padding: 12px 16px 8px; display: flex; }
   #serviceSelect {
@@ -114,47 +87,26 @@
     transition: background-color 120ms ease, border-color 120ms ease;
   }
 
-  /* Filter chip: scroll horizontal, tanpa scrollbar terlihat. */
-  #filterChips {
-    display: flex; gap: 6px; padding: 0 16px 4px; overflow-x: auto; flex: none;
-    scrollbar-width: none; -ms-overflow-style: none;
-  }
-  #filterChips::-webkit-scrollbar { display: none; }
-  .filterChip {
-    flex: none; display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 10px; border-radius: var(--radius-sm);
-    border: 1.5px solid var(--line); background: var(--panel);
-    font-size: 14px; font-weight: 600; white-space: nowrap;
-    transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
-  }
-  .filterChip:hover { border-color: var(--border); }
-  .filterChip .count { font-family: var(--font-mono); font-size: 12px; opacity: 0.8; }
-  .filterChip.active {
-    background: var(--text); color: var(--bg); border-color: var(--border);
-    box-shadow: var(--shadow-hard-sm);
-  }
-
-  /* Hard Offset: tombol tambah akun, satu-satunya tombol kuning besar. */
+  /* Add account button: yellow, flat with no heavy shadow. */
   #addBtn {
     margin: 8px 16px 12px; padding: 12px; border: 2px solid var(--border);
     border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink);
-    font-size: 14px; font-weight: 700; box-shadow: var(--shadow-hard);
+    font-size: 14px; font-weight: 700;
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: transform 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease, box-shadow 140ms ease;
+    transition: background-color 140ms ease;
   }
-  #addBtn:hover { background: var(--accent-hover); transform: translate(-1px, -1px); }
-  #addBtn:active { transform: translate(2px, 2px); box-shadow: none; }
+  #addBtn:hover { background: var(--accent-hover); }
   #addBtn svg { flex: none; }
 
   #accountList { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
   #accountList::-webkit-scrollbar { width: 10px; }
   #accountList::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--panel); }
 
-  /* Panel layanan: garis atas warna brand 5px, kartu hard offset. */
+  /* Service panel: 5px brand-color top rule, flat with no shadow. */
   .servicePanel {
-    border: 2px solid var(--border); border-radius: var(--radius-lg);
-    background: var(--panel); box-shadow: var(--shadow-hard);
-    overflow: hidden; margin: 0 4px 14px;
+    border: 1.5px solid var(--line); border-radius: var(--radius);
+    background: var(--panel);
+    overflow: hidden; margin: 0 4px 12px;
   }
   .panelRule { height: 5px; width: 100%; }
   .groupHead { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
@@ -164,7 +116,7 @@
     letter-spacing: -0.01em; flex: 1; min-width: 0; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
-  /* Sticker Tag: tag jumlah yang dimiringkan. */
+  /* Sticker Tag: a tilted count tag. */
   .countTag {
     background: var(--accent); color: var(--accent-ink);
     border: 2px solid var(--border); border-radius: var(--radius-sm);
@@ -190,7 +142,6 @@
   }
   .account .meta { flex: 1; min-width: 0; align-self: center; }
   .account .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .account .hint { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
   .iconBtn {
     border: 1px solid transparent; background: transparent; color: var(--muted);
     cursor: pointer; padding: 8px; border-radius: var(--radius-sm); align-self: center;
@@ -202,11 +153,11 @@
   .iconBtn.danger:hover { color: var(--danger); }
   #emptyList { color: var(--muted); font-size: 14px; padding: 12px 4px; line-height: 1.6; }
 
-  /* The Breakout: favorit "Saklar utama" sebagai band gelap, di tema apa pun. */
+  /* The Breakout: favorites as a dark "Main switch" band, in any theme. */
   #favBand {
     background: #101014; color: #F4F1E8;
-    border: 2px solid var(--border); border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-hard); overflow: hidden; margin: 0 4px 14px;
+    border: 1.5px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; margin: 0 4px 12px;
   }
   #favBand .favHead {
     display: flex; align-items: center; gap: 8px;
@@ -220,31 +171,38 @@
   #favBand .account { border-top: 1px solid rgba(244,241,232,0.15); margin: 0 4px; }
   #favBand .account:first-of-type { border-top: none; }
   #favBand .account:hover, #favBand .account.active { background: rgba(244,241,232,0.12); }
-  #favBand .account .hint { color: #A3A093; }
   #favBand .iconBtn { color: #A3A093; }
   #favBand .iconBtn:hover { color: #F4F1E8; background: rgba(244,241,232,0.12); }
   #favBand .iconBtn.danger:hover { color: #FF9D94; }
 
-  #footer { padding: 12px 16px; border-top: 2px solid var(--border); }
-  #syncRow { display: flex; gap: 8px; margin-bottom: 8px; }
-  .syncBtn {
-    flex: 1; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
-    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
+  /* Compact footer: export / import / theme / language as one row of icon
+     buttons only (previously three wide text buttons + a long disclaimer
+     — eating account list space). */
+  #footer { padding: 10px 16px 12px; border-top: 2px solid var(--border); }
+  #footRow { display: flex; gap: 8px; }
+  .footBtn {
+    flex: 1; height: 36px; padding: 0; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+    display: flex; align-items: center; justify-content: center;
     transition: background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
-  .syncBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
-  .syncBtn:active { transform: translate(1px, 1px); box-shadow: none; }
-  #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
+  .footBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
+  .footBtn:active { transform: translate(1px, 1px); box-shadow: none; }
+  /* Language switcher: text button (current locale code) in the icon row. */
+  #langBtn { font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
+  #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
   #syncStatus:empty { display: none; }
-  #themeBtn {
-    width: 100%; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
-    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: background-color 120ms ease;
+  /* Download status: one line + a thin progress bar, shown only while
+     a download is active (started / running / done / failed), then hides itself. */
+  #dlWrap { margin-top: 8px; }
+  #dlWrap[hidden] { display: none; }
+  #dlStatus {
+    font-size: 12px; color: var(--muted); line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  #themeBtn:hover { background: var(--surface-alt); }
-  #disclaimer { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  #dlBar { height: 4px; border-radius: 999px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  #dlFill { height: 100%; width: 0%; background: var(--accent); transition: width 200ms ease; }
+  #disclaimer { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 8px; }
 
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   #toolbar {
@@ -267,6 +225,15 @@
     white-space: nowrap; box-shadow: var(--shadow-hard-sm);
   }
   #pageTitle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
+  /* Account view zoom: at the right end of the toolbar, the % label is clickable to reset. */
+  #zoomWrap { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+  #zoomWrap[hidden] { display: none; }
+  #zoomLabel {
+    font-family: var(--font-mono); font-size: 12px; min-width: 46px; text-align: center;
+    padding: 6px 4px; border: 1px solid transparent; background: transparent;
+    color: var(--muted); border-radius: var(--radius-sm); cursor: pointer;
+  }
+  #zoomLabel:hover { background: var(--surface-alt); color: var(--text); }
   #placeholder {
     flex: 1; display: flex; flex-direction: column; gap: 8px;
     align-items: flex-start; justify-content: center;
@@ -319,30 +286,29 @@
 <body>
   <aside id="sidebar">
     <div id="brand">
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style="display:block; margin-bottom:8px"><rect x="1" y="1" width="28" height="28" rx="4" fill="#FFD02E" stroke="#101214" stroke-width="2"/><path d="M8 10h14M8 20h14" stroke="#101214" stroke-width="2.5" stroke-linecap="round"/><circle cx="19" cy="10" r="3" fill="#101214"/><circle cx="11" cy="20" r="3" fill="#101214"/></svg>
+      <img id="brandLogo" src="logo.png" alt="Logo Omni Gate">
       <h1>Omni Gate</h1>
-      <p>Satu aplikasi untuk semua akun AI kamu. Klik nomor akun untuk berpindah, atau tekan <span class="mono">Ctrl+1</span> sampai <span class="mono">Ctrl+9</span>.</p>
+      <p id="brandTagline">Satu pintu untuk semua akun AI kamu.</p>
     </div>
-    <div id="marquee" aria-hidden="true"><div id="marqueeTrack"></div></div>
-    <dl id="ledger" aria-label="Ringkasan akun">
-      <div><dd class="ledgerNum" id="ledgerAccounts">00</dd><dt class="ledgerLabel">Akun</dt></div>
-      <div><dd class="ledgerNum" id="ledgerServices">00</dd><dt class="ledgerLabel">Layanan</dt></div>
-      <div><dd class="ledgerNum" id="ledgerFavs">00</dd><dt class="ledgerLabel">Favorit</dt></div>
-    </dl>
+    <p id="ledgerLine" aria-label="Ringkasan akun"><span id="ledgerAccounts">00</span> <span id="ledgerAccountsLabel">akun</span> &middot; <span id="ledgerServices">00</span> <span id="ledgerServicesLabel">layanan</span> &middot; <span id="ledgerFavs">00</span> <span id="ledgerFavsLabel">favorit</span></p>
     <div id="serviceRow">
       <select id="serviceSelect" title="Layanan untuk akun baru" aria-label="Layanan untuk akun baru"></select>
     </div>
-    <div id="filterChips" role="group" aria-label="Filter akun"></div>
     <button id="addBtn"></button>
     <div id="accountList"></div>
     <div id="footer">
-      <div id="syncRow">
-        <button id="exportSyncBtn" class="syncBtn" title="Export sinkronisasi ke file" aria-label="Export sync"></button>
-        <button id="importSyncBtn" class="syncBtn" title="Import sinkronisasi dari file" aria-label="Import sync"></button>
+      <div id="footRow">
+        <button id="exportSyncBtn" class="footBtn" title="Export sync" aria-label="Export sync"></button>
+        <button id="importSyncBtn" class="footBtn" title="Import sync" aria-label="Import sync"></button>
+        <button id="themeBtn" class="footBtn" title="Ganti tema" aria-label="Ganti tema"></button>
+        <button id="langBtn" class="footBtn" title="Bahasa: Indonesia — klik untuk beralih ke English" aria-label="Bahasa: Indonesia. Klik untuk beralih ke English.">ID</button>
+      </div>
+      <div id="dlWrap" hidden>
+        <p id="dlStatus" aria-live="polite"></p>
+        <div id="dlBar"><div id="dlFill"></div></div>
       </div>
       <p id="syncStatus" aria-live="polite"></p>
-      <button id="themeBtn"></button>
-      <p id="disclaimer">Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.</p>
+      <p id="disclaimer">Aplikasi tidak resmi — tidak berafiliasi.</p>
     </div>
   </aside>
 
@@ -355,11 +321,16 @@
       <button class="toolBtn" id="extBtn" title="Buka di browser bawaan" aria-label="Buka di browser bawaan"></button>
       <span id="serviceTag" class="sticker" hidden></span>
       <span id="pageTitle"></span>
+      <span id="zoomWrap" hidden>
+        <button class="toolBtn" id="zoomOutBtn" title="Perkecil (Ctrl+-)" aria-label="Perkecil tampilan">&#8722;</button>
+        <button id="zoomLabel" title="Klik untuk reset ke 100% (Ctrl+0)" aria-label="Ukuran zoom, klik untuk reset">100%</button>
+        <button class="toolBtn" id="zoomInBtn" title="Perbesar (Ctrl++)" aria-label="Perbesar tampilan">+</button>
+      </span>
     </div>
     <div id="placeholder">
-      <b>Belum ada akun yang dibuka</b>
-      <span>Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
-      <span class="mono">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik</span>
+      <b id="placeholderTitle">Belum ada akun yang dibuka</b>
+      <span id="placeholderBody">Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
+      <span class="mono" id="placeholderHint">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik &middot; Ctrl++ / Ctrl+- = zoom &middot; Ctrl+0 = reset zoom</span>
     </div>
   </section>
 
@@ -377,7 +348,7 @@
 
   <div class="overlay" id="delOverlay">
     <div class="modal">
-      <h2>Hapus akun</h2>
+      <h2 id="delTitle">Hapus akun</h2>
       <p id="delText"></p>
       <div class="row">
         <button class="btn" id="delCancel">Batal</button>
@@ -386,6 +357,7 @@
     </div>
   </div>
 
+<script src="i18n.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

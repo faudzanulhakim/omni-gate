@@ -6,19 +6,19 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Omni-Gate Sync v1 — implementasi Android (Kotlin).
+ * Omni-Gate Sync v1 — Android implementation (Kotlin).
  *
- * Fungsi-fungsi di file ini MURNI: tanpa Android framework, hanya
- * org.json + java.time + java.util. Lihat docs/SYNC.md untuk spesifikasi
- * lengkap (format file, merge LWW per syncId, validasi §7, migrasi §8).
+ * The functions in this file are PURE: no Android framework, only
+ * org.json + java.time + java.util. See docs/SYNC.md for the full spec
+ * (file format, LWW merge per syncId, validation §7, migration §8).
  *
- * Aturan penting yang diikuti di sini:
- * - `id` lokal TIDAK PERNAH keluar ke file sync dan tidak pernah dibaca
- *   darinya; identitas sync hanyalah `syncId`.
- * - `lastUrl` adalah data lokal per device dan TIDAK ikut sync: merge
- *   selalu mempertahankan `lastUrl` lokal (tidak pernah ditimpa).
- * - Export selalu menyertakan tombstone (deletedAt non-null).
- * - Merge: layanan custom dulu, baru akun (§6).
+ * Important rules followed here:
+ * - local `id` NEVER leaves into the sync file and is never read
+ *   from it; the sync identity is only `syncId`.
+ * - `lastUrl` is per-device local data and does NOT sync: the merge
+ *   always keeps the local `lastUrl` (never overwritten).
+ * - Export always includes tombstones (non-null deletedAt).
+ * - Merge: custom services first, then accounts (§6).
  */
 
 data class CustomService(
@@ -47,10 +47,10 @@ fun newSyncId(): String = UUID.randomUUID().toString()
 
 fun nowIso(): String = Instant.now().toString()
 
-/** Kunci lokal layanan custom di Android (§5): "custom-<syncId>". */
+/** Local custom-service key on Android (§5): "custom-<syncId>". */
 fun customServiceKey(syncId: String): String = "custom-$syncId"
 
-// ---------------- parsing tanggal & warna (internal) ----------------
+// ---------------- date & color parsing (internal) ----------------
 
 internal fun parseInstantOrNull(value: String?): Instant? {
     if (value.isNullOrBlank()) return null
@@ -61,12 +61,12 @@ internal fun parseInstantOrNull(value: String?): Instant? {
     }
 }
 
-/** Instant lokal yang kosong/tidak valid dianggap paling lama (Instant.MIN),
- *  supaya record incoming yang valid selalu menang atasnya. */
+/** An empty/invalid local instant counts as the oldest (Instant.MIN),
+ *  so a valid incoming record always wins over it. */
 private fun localInstantOrMin(value: String): Instant =
     parseInstantOrNull(value) ?: Instant.MIN
 
-/** "#rrggbb" -> ARGB int (alpha FF). null bila bukan hex valid. */
+/** "#rrggbb" -> ARGB int (alpha FF). null when not a valid hex. */
 fun parseColorHex(hex: String?): Int? {
     if (hex == null) return null
     if (!Regex("^#[0-9a-fA-F]{6}$").matches(hex)) return null
@@ -77,7 +77,7 @@ fun parseColorHex(hex: String?): Int? {
     }
 }
 
-/** ARGB int -> "#rrggbb" (alpha diabaikan). */
+/** ARGB int -> "#rrggbb" (alpha ignored). */
 fun formatColorHex(color: Int): String = String.format("#%06x", color and 0xFFFFFF)
 
 // ---------------- export ----------------
@@ -95,8 +95,8 @@ fun buildSyncPayload(
 
     val accountArr = JSONArray()
     for (a in accounts.sortedBy { it.syncId }) {
-        // Record tanpa syncId (seharusnya sudah dimigrasi di loadAccounts)
-        // tidak boleh keluar ke file sync: syncId kosong bukan identitas valid.
+        // Records without a syncId (should already be migrated in loadAccounts)
+        // must not go into the sync file: an empty syncId is not a valid identity.
         if (a.syncId.isBlank()) continue
         val o = JSONObject()
         o.put("syncId", a.syncId)
@@ -135,28 +135,28 @@ fun buildSyncPayload(
     return root
 }
 
-// ---------------- validasi top-level (§7) ----------------
+// ---------------- top-level validation (§7) ----------------
 
-/** Daftar error top-level; kosong = file valid di tingkat top-level.
- *  Validasi per-record dilakukan di merge (record gagal -> skipped). */
+/** Top-level error codes; empty = the file is valid at top level.
+ *  Per-record validation happens in the merge (failed record -> skipped). */
 fun validateSyncPayload(root: JSONObject): List<String> {
     val errors = mutableListOf<String>()
     if (root.optString("format", "") != "omni-gate-sync") {
-        errors.add("format bukan \"omni-gate-sync\"")
+        errors.add("badFormat")
     }
     if (!root.has("version") || root.opt("version") !is Number || root.optInt("version", -1) != 1) {
-        errors.add("version bukan 1")
+        errors.add("badVersion")
     }
     if (root.opt("accounts") !is JSONArray) {
-        errors.add("accounts bukan array")
+        errors.add("badAccounts")
     }
     if (root.opt("services") !is JSONArray) {
-        errors.add("services bukan array")
+        errors.add("badServices")
     }
     return errors
 }
 
-// ---------------- validasi per-record (§7) ----------------
+// ---------------- per-record validation (§7) ----------------
 
 private fun optNullableString(o: JSONObject, key: String): String? =
     if (o.has(key) && !o.isNull(key)) o.optString(key, "") else null
@@ -194,7 +194,7 @@ private fun validateServiceRecord(o: JSONObject): Boolean {
     return true
 }
 
-// ---------------- merge LWW (§6) ----------------
+// ---------------- LWW merge (§6) ----------------
 
 private fun accountContentEquals(local: Account, incoming: JSONObject, incomingServiceId: String, incomingServiceSyncId: String?): Boolean {
     if (local.name != incoming.optString("label", "")) return false
@@ -237,7 +237,7 @@ fun mergeSyncPayload(
 
     val builtinIds = MainActivity.SERVICES.map { it.id }.toSet()
 
-    // ---- 1. Layanan custom dulu ----
+    // ---- 1. Custom services first ----
     val incomingServices = payload.optJSONArray("services") ?: JSONArray()
     for (i in 0 until incomingServices.length()) {
         val o = incomingServices.optJSONObject(i) ?: run { skipped++; continue }
@@ -247,7 +247,7 @@ fun mergeSyncPayload(
         val incomingDeletedAt = optNullableString(o, "deletedAt")
         val idx = services.indexOfFirst { it.syncId == syncId }
         if (idx < 0) {
-            // Tombstone untuk syncId tak dikenal -> abaikan (§6 aturan 5).
+            // Tombstones for unknown syncIds -> ignore (§6 rule 5).
             if (incomingDeletedAt != null) continue
             services.add(
                 CustomService(
@@ -277,9 +277,9 @@ fun mergeSyncPayload(
                     )
                     if (nowTombstone) {
                         if (wasActive) servicesDeleted++
-                        // §6 aturan 7: tombstone layanan ikut men-tombstone
-                        // akun lokal yang memakai layanan itu dan updatedAt-nya
-                        // lebih lama dari tombstone, dengan timestamp yang sama.
+                        // §6 rule 7: a service tombstone also tombstones
+                        // local accounts using that service whose updatedAt is
+                        // older than the tombstone, with the same timestamp.
                         val tombInstant = parseInstantOrNull(incomingDeletedAt)!!
                         for (j in accounts.indices) {
                             val acc = accounts[j]
@@ -297,12 +297,12 @@ fun mergeSyncPayload(
                             }
                         }
                     } else {
-                        // Aktif kembali / diperbarui.
+                        // Reactivated / updated.
                         servicesUpdated++
                     }
                 }
                 incomingUpdated < localUpdated -> {
-                    // Lokal menang, tidak ada perubahan.
+                    // Local wins, no change.
                 }
                 else -> {
                     if (!serviceContentEquals(local, o)) conflicts++
@@ -311,12 +311,12 @@ fun mergeSyncPayload(
         }
     }
 
-    // Layanan yang tersedia untuk akun incoming: yang ada setelah merge
-    // layanan DAN masih aktif (tombstone bukan layanan yang bisa dipakai).
+    // Services available to incoming accounts: those present after the
+    // service merge AND still active (a tombstone is not a usable service).
     fun findActiveService(syncId: String): CustomService? =
         services.firstOrNull { it.syncId == syncId && it.deletedAt == null }
 
-    // ---- 2. Akun ----
+    // ---- 2. Accounts ----
     val incomingAccounts = payload.optJSONArray("accounts") ?: JSONArray()
     for (i in 0 until incomingAccounts.length()) {
         val o = incomingAccounts.optJSONObject(i) ?: run { skipped++; continue }
@@ -328,7 +328,7 @@ fun mergeSyncPayload(
         val incomingDeletedAt = optNullableString(o, "deletedAt")
         val isTombstone = incomingDeletedAt != null
 
-        // Kunci lokal akun: custom -> "custom-<serviceSyncId>", builtin -> serviceId.
+        // Local account key: custom -> "custom-<serviceSyncId>", built-in -> serviceId.
         val localServiceId: String
         val localServiceSyncId: String?
         if (incomingServiceIdRaw == "custom") {
@@ -341,9 +341,9 @@ fun mergeSyncPayload(
 
         val idx = accounts.indexOfFirst { it.syncId == syncId }
         if (idx < 0) {
-            // Tombstone untuk syncId tak dikenal -> abaikan (§6 aturan 5).
+            // Tombstones for unknown syncIds -> ignore (§6 rule 5).
             if (isTombstone) continue
-            // §6 aturan 6: serviceSyncId tak ditemukan -> skipped.
+            // §6 rule 6: serviceSyncId not found -> skipped.
             if (incomingServiceIdRaw == "custom") {
                 if (findActiveService(incomingServiceSyncId!!) == null) { skipped++; continue }
             } else if (incomingServiceIdRaw !in builtinIds) {
@@ -368,8 +368,8 @@ fun mergeSyncPayload(
             added++
         } else {
             val local = accounts[idx]
-            // Akun aktif incoming yang service-nya tidak ada -> skipped.
-            // Tombstone incoming tidak butuh layanan (hanya menghapus lokal).
+            // Incoming active accounts whose service does not exist -> skipped.
+            // Incoming tombstones need no service (they only delete locally).
             if (!isTombstone) {
                 if (incomingServiceIdRaw == "custom") {
                     if (findActiveService(incomingServiceSyncId!!) == null) { skipped++; continue }
@@ -381,7 +381,7 @@ fun mergeSyncPayload(
             when {
                 incomingUpdated > localUpdated -> {
                     val wasActive = local.deletedAt == null
-                    // lastUrl lokal dipertahankan (tidak ikut sync).
+                    // Local lastUrl is kept (it does not sync).
                     accounts[idx] = local.copy(
                         serviceId = localServiceId,
                         name = o.getString("label"),
@@ -403,7 +403,7 @@ fun mergeSyncPayload(
                     }
                 }
                 incomingUpdated < localUpdated -> {
-                    // Lokal menang.
+                    // Local wins.
                 }
                 else -> {
                     if (!accountContentEquals(local, o, localServiceId, localServiceSyncId)) conflicts++

@@ -17,11 +17,11 @@
     font-display: swap;
   }
   /*
-    OMNI-GATE v2 — Control Deck (port Windows dari web/client/src/theme.css)
-    Ink #101014 di atas paper #F4F1E8, kuning sinyal #FFD02E satu-satunya
-    warna aksi. Hard offset shadows saja (tanpa blur/glow/gradasi),
-    radii hanya 6/10/14. Space Grotesk + JetBrains Mono (sudah di-bundle).
-    Warna brand layanan hanya di kotak identitas + garis atas 5px panel.
+    OMNI-GATE v2 — Control Deck (Windows port of web/client/src/theme.css)
+    Ink #101014 on paper #F4F1E8, signal yellow #FFD02E as the only
+    action color. Hard offset shadows only (no blur/glow/gradient),
+    radii only 6/10/14. Space Grotesk + JetBrains Mono (already bundled).
+    Service brand colors only in the identity box + 5px panel top rule.
   */
   :root {
     --accent: #FFD02E; --accent-hover: #FFDA54; --accent-ink: #101014;
@@ -73,7 +73,7 @@
   #brand p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
   #brand p .mono { font-family: var(--font-mono); font-size: 12px; }
 
-  /* Ringkasan akun minimalis: satu baris teks kecil, tanpa kotak statistik. */
+  /* Minimalist account summary: one small line of text, no stat boxes. */
   #ledgerLine {
     padding: 12px 16px 0; font-family: var(--font-mono); font-size: 12px;
     color: var(--muted); flex: none;
@@ -87,7 +87,7 @@
     transition: background-color 120ms ease, border-color 120ms ease;
   }
 
-  /* Tombol tambah akun: kuning, datar tanpa bayangan tebal. */
+  /* Add account button: yellow, flat with no heavy shadow. */
   #addBtn {
     margin: 8px 16px 12px; padding: 12px; border: 2px solid var(--border);
     border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink);
@@ -102,7 +102,7 @@
   #accountList::-webkit-scrollbar { width: 10px; }
   #accountList::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--panel); }
 
-  /* Panel layanan: garis atas warna brand 5px, datar tanpa bayangan. */
+  /* Service panel: 5px brand-color top rule, flat with no shadow. */
   .servicePanel {
     border: 1.5px solid var(--line); border-radius: var(--radius);
     background: var(--panel);
@@ -116,7 +116,7 @@
     letter-spacing: -0.01em; flex: 1; min-width: 0; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
-  /* Sticker Tag: tag jumlah yang dimiringkan. */
+  /* Sticker Tag: a tilted count tag. */
   .countTag {
     background: var(--accent); color: var(--accent-ink);
     border: 2px solid var(--border); border-radius: var(--radius-sm);
@@ -153,7 +153,7 @@
   .iconBtn.danger:hover { color: var(--danger); }
   #emptyList { color: var(--muted); font-size: 14px; padding: 12px 4px; line-height: 1.6; }
 
-  /* The Breakout: favorit "Saklar utama" sebagai band gelap, di tema apa pun. */
+  /* The Breakout: favorites as a dark "Main switch" band, in any theme. */
   #favBand {
     background: #101014; color: #F4F1E8;
     border: 1.5px solid var(--border); border-radius: var(--radius);
@@ -175,8 +175,9 @@
   #favBand .iconBtn:hover { color: #F4F1E8; background: rgba(244,241,232,0.12); }
   #favBand .iconBtn.danger:hover { color: #FF9D94; }
 
-  /* Footer ringkas: export / import / tema jadi satu baris tombol ikon saja
-     (dulu tiga tombol teks lebar + disclaimer panjang — makan tempat daftar akun). */
+  /* Compact footer: export / import / theme / language as one row of icon
+     buttons only (previously three wide text buttons + a long disclaimer
+     — eating account list space). */
   #footer { padding: 10px 16px 12px; border-top: 2px solid var(--border); }
   #footRow { display: flex; gap: 8px; }
   .footBtn {
@@ -187,10 +188,12 @@
   }
   .footBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
   .footBtn:active { transform: translate(1px, 1px); box-shadow: none; }
+  /* Language switcher: text button (current locale code) in the icon row. */
+  #langBtn { font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
   #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
   #syncStatus:empty { display: none; }
-  /* Status unduhan: satu baris + bilah progres tipis, muncul hanya saat
-     ada unduhan (mulai / berjalan / selesai / gagal) lalu hilang sendiri. */
+  /* Download status: one line + a thin progress bar, shown only while
+     a download is active (started / running / done / failed), then hides itself. */
   #dlWrap { margin-top: 8px; }
   #dlWrap[hidden] { display: none; }
   #dlStatus {
@@ -222,7 +225,7 @@
     white-space: nowrap; box-shadow: var(--shadow-hard-sm);
   }
   #pageTitle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
-  /* Zoom tampilan akun: di ujung kanan toolbar, label % bisa diklik buat reset. */
+  /* Account view zoom: at the right end of the toolbar, the % label is clickable to reset. */
   #zoomWrap { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
   #zoomWrap[hidden] { display: none; }
   #zoomLabel {
@@ -285,9 +288,9 @@
     <div id="brand">
       <img id="brandLogo" src="logo.png" alt="Logo Omni Gate">
       <h1>Omni Gate</h1>
-      <p>Satu pintu untuk semua akun AI kamu.</p>
+      <p id="brandTagline">Satu pintu untuk semua akun AI kamu.</p>
     </div>
-    <p id="ledgerLine" aria-label="Ringkasan akun"><span id="ledgerAccounts">00</span> akun &middot; <span id="ledgerServices">00</span> layanan &middot; <span id="ledgerFavs">00</span> favorit</p>
+    <p id="ledgerLine" aria-label="Ringkasan akun"><span id="ledgerAccounts">00</span> <span id="ledgerAccountsLabel">akun</span> &middot; <span id="ledgerServices">00</span> <span id="ledgerServicesLabel">layanan</span> &middot; <span id="ledgerFavs">00</span> <span id="ledgerFavsLabel">favorit</span></p>
     <div id="serviceRow">
       <select id="serviceSelect" title="Layanan untuk akun baru" aria-label="Layanan untuk akun baru"></select>
     </div>
@@ -298,6 +301,7 @@
         <button id="exportSyncBtn" class="footBtn" title="Export sync" aria-label="Export sync"></button>
         <button id="importSyncBtn" class="footBtn" title="Import sync" aria-label="Import sync"></button>
         <button id="themeBtn" class="footBtn" title="Ganti tema" aria-label="Ganti tema"></button>
+        <button id="langBtn" class="footBtn" title="Bahasa: Indonesia — klik untuk beralih ke English" aria-label="Bahasa: Indonesia. Klik untuk beralih ke English.">ID</button>
       </div>
       <div id="dlWrap" hidden>
         <p id="dlStatus" aria-live="polite"></p>
@@ -324,9 +328,9 @@
       </span>
     </div>
     <div id="placeholder">
-      <b>Belum ada akun yang dibuka</b>
-      <span>Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
-      <span class="mono">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik &middot; Ctrl++ / Ctrl+- = zoom &middot; Ctrl+0 = reset zoom</span>
+      <b id="placeholderTitle">Belum ada akun yang dibuka</b>
+      <span id="placeholderBody">Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
+      <span class="mono" id="placeholderHint">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik &middot; Ctrl++ / Ctrl+- = zoom &middot; Ctrl+0 = reset zoom</span>
     </div>
   </section>
 
@@ -344,7 +348,7 @@
 
   <div class="overlay" id="delOverlay">
     <div class="modal">
-      <h2>Hapus akun</h2>
+      <h2 id="delTitle">Hapus akun</h2>
       <p id="delText"></p>
       <div class="row">
         <button class="btn" id="delCancel">Batal</button>
@@ -353,6 +357,7 @@
     </div>
   </div>
 
+<script src="i18n.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

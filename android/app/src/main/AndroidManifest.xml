@@ -4,8 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Buang permission internal yang otomatis ditambahkan androidx.core saat manifest merging,
-         agar APK hanya membawa permission INTERNET. -->
+    <!-- Drop the internal permission that androidx.core adds automatically during manifest merging,
+         so the APK only carries the INTERNET permission. -->
     <permission
         android:name="com.orion.multiaiakun.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />

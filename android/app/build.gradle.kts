@@ -2,8 +2,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-// Versi plugin disediakan lewat classpath buildscript di root project
-// (plugin marker dari plugins.gradle.org tidak dipakai).
+// Plugin versions come from the buildscript classpath in the root project
+// (plugin markers from plugins.gradle.org are not used).
 
 android {
     namespace = "com.orion.multiaiakun"

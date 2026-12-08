@@ -10,6 +10,7 @@ export interface ServiceDef {
   url: string;
   color: string;
   loginHint: string;
+  loginHintEn?: string;
   builtin: boolean;
 }
 
@@ -21,6 +22,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://muse.ai",
     color: "#7c5cff",
     loginHint: "Login pakai akun Meta / Facebook / Instagram",
+    loginHintEn: "Sign in with a Meta / Facebook / Instagram account",
     builtin: true,
   },
   {
@@ -30,6 +32,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://chatgpt.com",
     color: "#10a37f",
     loginHint: "Login pakai email, Google, Microsoft, atau Apple",
+    loginHintEn: "Sign in with email, Google, Microsoft, or Apple",
     builtin: true,
   },
   {
@@ -39,6 +42,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://gemini.google.com",
     color: "#2f7df6",
     loginHint: "Login pakai akun Google",
+    loginHintEn: "Sign in with a Google account",
     builtin: true,
   },
   {
@@ -48,6 +52,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://claude.ai",
     color: "#d97757",
     loginHint: "Login pakai email atau Google",
+    loginHintEn: "Sign in with email or Google",
     builtin: true,
   },
   {
@@ -57,6 +62,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://copilot.microsoft.com",
     color: "#0f6cbd",
     loginHint: "Login pakai akun Microsoft",
+    loginHintEn: "Sign in with a Microsoft account",
     builtin: true,
   },
   {
@@ -66,6 +72,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://www.perplexity.ai",
     color: "#20808d",
     loginHint: "Login pakai email, Google, atau Apple",
+    loginHintEn: "Sign in with email, Google, or Apple",
     builtin: true,
   },
   {
@@ -75,6 +82,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://chat.deepseek.com",
     color: "#4d6bfe",
     loginHint: "Login pakai email atau Google",
+    loginHintEn: "Sign in with email or Google",
     builtin: true,
   },
   {
@@ -84,6 +92,7 @@ export const BUILTIN_SERVICES: ServiceDef[] = [
     url: "https://grok.com",
     color: "#3f4348",
     loginHint: "Login pakai akun X, Google, atau Apple",
+    loginHintEn: "Sign in with an X, Google, or Apple account",
     builtin: true,
   },
 ];

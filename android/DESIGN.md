@@ -1,4 +1,4 @@
-# DESIGN.md — Omni Gate, arah "Papan Saklar"
+# DESIGN.md — Omni Gate, "Papan Saklar" direction
 
 ## Design Read
 
@@ -65,63 +65,65 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 - Deep_scan tokens note: the vibe delta is a tokens-subscore effect — the scanner counts the 8 mandated service identity colors, both theme palettes, and misreads the CSS id selectors `#addBtn` / `#accountList` as hex colors; copy, code, and genericness subscores are 0 and structure is 15.
 - Android carries the same tokens in Kotlin (colors as rgb() values, 4/10dp corners, mono badges); the detector targets web files, so Android was verified by build + aapt2, not by a detector score.
 
-## Sinkronisasi v1 (Android)
+## Sync v1 (Android)
 
-- Tombol Export sync / Import sync di bawah header beranda (Storage
-  Access Framework). Logika murni di `Sync.kt` (build/merge/validasi);
-  tidak mengubah profil WebView, allowlist, atau `lastUrl` (lokal,
-  tidak ikut sync).
-- Layanan custom kini didukung (disimpan di SharedPreferences,
-  tampil sebagai kartu seperti layanan bawaan). Spesifikasi lengkap:
+- Export sync / Import sync buttons under the home header (Storage
+  Access Framework). Pure logic in `Sync.kt` (build/merge/validate);
+  it does not change WebView profiles, the allowlist, or `lastUrl`
+  (local, not synced).
+- Custom services are now supported (stored in SharedPreferences,
+  shown as cards like the built-in services). Full spec:
   `docs/SYNC.md`.
 
 ## Control Deck v2 (2026-12-07, slopbane pass)
 
-Evolusi "Papan Saklar" dari web v2, diterjemahkan ke UI native di
-`MainActivity.kt` (UI programatik). Logika sesi/profil WebView,
-`Sync.kt`, dan skema SharedPreferences tidak diubah.
+Evolution of "Papan Saklar" from web v2, translated to the native UI
+in `MainActivity.kt` (programmatic UI). The WebView session/profile
+logic, `Sync.kt`, and the SharedPreferences schema were not changed.
 
 - Token v2: paper #F4F1E8, surface #FFFDF6, ink #101014, dim #5F5C4F,
-  line #D9D3BD (terang); #0E0E11 / #17171C / #F4F1E8 / #A3A093 /
-  #2C2C33 (gelap). Kuning sinyal #FFD02E satu-satunya warna aksi.
-- Hard Offset tanpa blur/glow: `hardOffsetDrawable()` — lapis tinta
-  di belakang panel/tombol via `LayerDrawable` (offset 4dp panel,
-  2dp tombol), bukan elevation. Panel radius 14, stroke 2dp,
-  offset 4dp; tombol radius 6, offset 2dp, saat ditekan offset
-  hilang (efek "masuk").
-- Radii hanya 6/10/14dp; tipografi `sans-serif-black` untuk judul,
-  `Typeface.MONOSPACE` tebal + letter-spacing untuk angka/label
-  (typeface sistem, tanpa font baru).
-- Ledger Line: 3 sel — total akun / total layanan / akun favorit
-  (tombstone dikecualikan), sel pertama berisi aksen kuning.
-- Marquee Band: strip nama layanan mono uppercase di band tinta,
-  scroll horizontal (animasi marquee sengaja diganti strip statis —
-  ticker berat dan tidak esensial di HP; web sendiri mematikannya
-  di `prefers-reduced-motion`).
-- The Breakout: akun favorit sebagai band gelap terbalik
-  "★ SAKLAR UTAMA" dengan tombol Buka per akun; tidak tampil bila
-  belum ada favorit (favorit diatur dari web/Windows via sync,
-  karena toggle favorit belum ada di UI Android).
-- Kartu layanan: aturan atas warna brand 5dp, kotak identitas
-  brand dipertahankan, Sticker Tag "N AKUN" kuning miring -2deg,
-  layout tetap 1 kolom penuh lebar.
-- Chip filter: HorizontalScrollView — "Semua (n)" + satu chip per
-  layanan dengan jumlah akun; chip aktif kuning; tap memfilter
-  kartu yang tampil.
-- Tombol tambah akun menonjol: tombol aksen penuh lebar
-  "+ Tambah Akun" → dialog pilih layanan → bottom-sheet tambah
-  akun (`showBottomSheet()`: sheet bawah, sudut atas 14dp, drag
-  handle). Dialog hapus & ringkasan import tetap `AlertDialog`
-  di tengah (konfirmasi destruktif/informasi).
-- Sengaja tidak di-port: grid 2 kolom / hero split ≥1024px (layar
-  HP 1 kolom), Ctrl/Cmd+K dan salin login-hint (shortcut keyboard
-  desktop; loginHint di Android hanya disimpan untuk round-trip
-  sync, tidak ditampilkan), font IBM Plex (tidak diunduh).
-- Detector slopbane (Rust binary) pada MainActivity.kt: 29/100,
-  0 hard, 5 purpose, 1 quality, 1 advisory — dengan catatan jujur:
-  detector dirancang untuk file web, jadi ini bukan gate yang
-  sahih untuk Kotlin; semua aturan yang kena sudah ada sebelum
-  port (5x `banner-comment` pembatas seksi v1, `duplicate-block`
-  definisi layanan, `long-file` 1363 baris) dan port ini tidak
-  menambah temuan baru. Deep scan / ship gate / render check tidak
-  dijalankan (dirancang untuk web, tidak berlaku untuk native).
+  line #D9D3BD (light); #0E0E11 / #17171C / #F4F1E8 / #A3A093 /
+  #2C2C33 (dark). Signal yellow #FFD02E the only action color.
+- Hard Offset without blur/glow: `hardOffsetDrawable()` — an ink
+  layer behind panels/buttons via `LayerDrawable` (4dp panel offset,
+  2dp button offset), not elevation. Panel radius 14, 2dp stroke,
+  4dp offset; button radius 6, 2dp offset, the offset disappears
+  when pressed (a "pressed in" effect).
+- Radii only 6/10/14dp; `sans-serif-black` typography for titles,
+  bold `Typeface.MONOSPACE` + letter-spacing for numbers/labels
+  (system typefaces, no new fonts).
+- Ledger Line: 3 cells — total accounts / total services / favorite
+  accounts (tombstones excluded), the first cell holding the yellow
+  accent.
+- Marquee Band: a mono uppercase service-name strip in the ink band,
+  horizontal scroll (the marquee animation was deliberately replaced
+  by a static strip — a heavy ticker and non-essential on a phone;
+  the web itself disables it under `prefers-reduced-motion`).
+- The Breakout: favorite accounts as an inverted dark band
+  "★ MAIN SWITCHBOARD" with an Open button per account; not shown
+  when there are no favorites yet (favorites are set from web/Windows
+  via sync, because the favorite toggle is not in the Android UI yet).
+- Service cards: a 5dp brand-color top rule, the brand identity
+  square kept, a yellow -2deg "N ACCOUNTS" Sticker Tag, layout still
+  1 full-width column.
+- Filter chips: HorizontalScrollView — "All (n)" + one chip per
+  service with the account count; the active chip is yellow; tapping
+  filters the cards shown.
+- Prominent add-account button: a full-width accent button
+  "+ Add Account" → service picker dialog → add-account bottom-sheet
+  (`showBottomSheet()`: bottom sheet, 14dp top corners, drag
+  handle). The delete dialog & import summary stay centered
+  `AlertDialog`s (destructive confirmation / information).
+- Deliberately not ported: the 2-column grid / split hero ≥1024px
+  (a phone screen is 1 column), Ctrl/Cmd+K and copy-login-hint
+  (desktop keyboard shortcuts; loginHint on Android is only stored
+  for sync round-trip, not displayed), the IBM Plex font (not
+  downloaded).
+- Slopbane detector (Rust binary) on MainActivity.kt: 29/100,
+  0 hard, 5 purpose, 1 quality, 1 advisory — with the honest note:
+  the detector is designed for web files, so this is not a valid
+  gate for Kotlin; every rule it hit already existed before the port
+  (5x `banner-comment` v1 section dividers, `duplicate-block`
+  service definitions, `long-file` 1363 lines) and this port adds no
+  new findings. Deep scan / ship gate / render check were not run
+  (designed for the web, not applicable to native).
