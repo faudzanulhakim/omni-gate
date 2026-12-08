@@ -1,6 +1,6 @@
 # Design: Papan Saklar (switchboard)
 
-Direction decision: delegated (user asked for a slopbane anti-slop upgrade
+Direction decision: delegated (user asked for an anti-slop UI upgrade
 across web + Android + Windows; direction picked by Orion, recorded here).
 
 ## Product direction

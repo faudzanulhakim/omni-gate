@@ -8,7 +8,7 @@
 - ENERGY 2 / RHYTHM 2 / MOTION 1 — one dominant element (the live account view), steady ledger rhythm in the list, motion only as 120ms press/hover feedback.
 - Visitor mode: operator, not guest — no hero, no marketing sections; the first screen is the working list.
 
-Direction decision: delegated — the user approved the full slopbane upgrade for all platforms (web + Android + Windows) in chat and left the direction to us.
+Direction decision: delegated — the user approved the full UI upgrade for all platforms (web + Android + Windows) in chat and left the direction to us.
 
 Direction name: Papan Saklar (switchboard). Chosen because the product literally switches live sessions; refused the category default (violet-blue gradient dashboard, glass cards, pill chips, emoji icons) and its predictable opposite (flat washed editorial with no actuator color).
 
@@ -55,7 +55,7 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 - Icons are hand-drawn inline SVG strokes (Windows) and plain text labels (Android) — no emoji, no stock icon library.
 - Every control has hover, pressed/active, disabled, and focus states; Windows draws a 2px accent focus-visible outline and honors prefers-reduced-motion.
 
-## Gate record (Windows UI, slopbane)
+## Gate record (Windows UI)
 
 - Before: detector Slop score 93/100, 21 findings (hard 2, purpose 11, quality 5, advisory 3); deep_scan vibe 10/100 with 28 unique colors.
 - After: detector Slop score 2/100, 2 findings, both advisory and justified below; deep_scan vibe 14/100 (tokens 38, structure 15, copy 0, code 0, genericness 0), 22 unique colors.
@@ -75,7 +75,7 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
   shown as cards like the built-in services). Full spec:
   `docs/SYNC.md`.
 
-## Control Deck v2 (2026-12-07, slopbane pass)
+## Control Deck v2 (2026-12-07)
 
 Evolution of "Papan Saklar" from web v2, translated to the native UI
 in `MainActivity.kt` (programmatic UI). The WebView session/profile
@@ -119,7 +119,7 @@ logic, `Sync.kt`, and the SharedPreferences schema were not changed.
   (desktop keyboard shortcuts; loginHint on Android is only stored
   for sync round-trip, not displayed), the IBM Plex font (not
   downloaded).
-- Slopbane detector (Rust binary) on MainActivity.kt: 29/100,
+- Detector (Rust binary) on MainActivity.kt: 29/100,
   0 hard, 5 purpose, 1 quality, 1 advisory — with the honest note:
   the detector is designed for web files, so this is not a valid
   gate for Kotlin; every rule it hit already existed before the port

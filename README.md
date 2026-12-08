@@ -69,7 +69,7 @@ Prerequisites: JDK 17/21 + Android SDK (platform 35).
 - Android: WebView profile per account, lastUrl per account, file
   upload, login popups, saved theme.
 
-## UI Control Deck v2 (2026-12-07, slopbane pass)
+## UI Control Deck v2 (2026-12-07)
 
 The "Papan Saklar" identity evolved into the Control Deck on all
 three platforms: ink #101014 on paper #F4F1E8, signal yellow #FFD02E
@@ -81,7 +81,7 @@ squares and a 5px top stripe per panel/card.
 - Web: ledger hero, marquee strip, "Saklar utama" favorites band,
   2-column panel grid, filter chips, floating add button,
   bottom-sheet dialogs on mobile, Ctrl/Cmd+K, copy login hint.
-  Slopbane detector 19/100, 0 hard. Details: `web/DATA-PLAN.md`,
+  Detector 19/100, 0 hard. Details: `web/DATA-PLAN.md`,
   "UI upgrade v2" section.
 - Windows: 3-cell ledger in the sidebar, dark favorites band,
   1-column service panels (304px sidebar), filter chips, marquee,
