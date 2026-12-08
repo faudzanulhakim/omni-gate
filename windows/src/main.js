@@ -118,13 +118,15 @@ function installTrackerBlocker(ses, partition) {
 // sends on every navigation. Electron sends NONE — a local probe showed
 // the view's requests carry the spoofed Chrome user agent but zero
 // Sec-CH-UA headers, and Google rejects that impossible combination as
-// "browser may not be secure". Add the hints a real Chromium 134 on
-// Windows sends, consistent with the navigator.userAgentData brands the
-// view reports (Chromium/134 + Not:A-Brand/24). Real Chromium's user agent
-// string also says "Chrome/134.0.0.0", so this matches a genuine Chromium
-// browser exactly.
+// "browser may not be secure". The hints must match a genuine Google
+// Chrome 134 on Windows exactly, including the "Google Chrome" brand:
+// the "browser may not be secure" page is Google's server-side
+// disallowed_useragent error, decided from the request headers alone.
+// (navigator.userAgentData brands in the page still report Chromium —
+// Electron is Chromium-based and there is no API to change that — but
+// the server-side gate only sees these headers.)
 const CLIENT_HINT_HEADERS = {
-  'sec-ch-ua': '"Chromium";v="134", "Not-A.Brand";v="24"',
+  'sec-ch-ua': '"Google Chrome";v="134", "Chromium";v="134", "Not-A.Brand";v="24"',
   'sec-ch-ua-mobile': '?0',
   'sec-ch-ua-platform': '"Windows"',
 };
