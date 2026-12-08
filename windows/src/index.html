@@ -222,6 +222,15 @@
     white-space: nowrap; box-shadow: var(--shadow-hard-sm);
   }
   #pageTitle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
+  /* Zoom tampilan akun: di ujung kanan toolbar, label % bisa diklik buat reset. */
+  #zoomWrap { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+  #zoomWrap[hidden] { display: none; }
+  #zoomLabel {
+    font-family: var(--font-mono); font-size: 12px; min-width: 46px; text-align: center;
+    padding: 6px 4px; border: 1px solid transparent; background: transparent;
+    color: var(--muted); border-radius: var(--radius-sm); cursor: pointer;
+  }
+  #zoomLabel:hover { background: var(--surface-alt); color: var(--text); }
   #placeholder {
     flex: 1; display: flex; flex-direction: column; gap: 8px;
     align-items: flex-start; justify-content: center;
@@ -308,11 +317,16 @@
       <button class="toolBtn" id="extBtn" title="Buka di browser bawaan" aria-label="Buka di browser bawaan"></button>
       <span id="serviceTag" class="sticker" hidden></span>
       <span id="pageTitle"></span>
+      <span id="zoomWrap" hidden>
+        <button class="toolBtn" id="zoomOutBtn" title="Perkecil (Ctrl+-)" aria-label="Perkecil tampilan">&#8722;</button>
+        <button id="zoomLabel" title="Klik untuk reset ke 100% (Ctrl+0)" aria-label="Ukuran zoom, klik untuk reset">100%</button>
+        <button class="toolBtn" id="zoomInBtn" title="Perbesar (Ctrl++)" aria-label="Perbesar tampilan">+</button>
+      </span>
     </div>
     <div id="placeholder">
       <b>Belum ada akun yang dibuka</b>
       <span>Pilih layanan di panel kiri, ketuk tombol Tambah akun, beri nama akunnya,<br>lalu login seperti biasa di panel ini. Tiap akun punya sesi login sendiri<br>dan tetap tersimpan walaupun kamu berpindah akun.</span>
-      <span class="mono">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik</span>
+      <span class="mono">Ctrl+1 .. Ctrl+9 = pindah akun tanpa klik &middot; Ctrl++ / Ctrl+- = zoom &middot; Ctrl+0 = reset zoom</span>
     </div>
   </section>
 

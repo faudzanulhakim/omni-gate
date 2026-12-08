@@ -16,6 +16,10 @@ const fwdBtn = document.getElementById('fwdBtn');
 const reloadBtn = document.getElementById('reloadBtn');
 const homeBtn = document.getElementById('homeBtn');
 const extBtn = document.getElementById('extBtn');
+const zoomWrap = document.getElementById('zoomWrap');
+const zoomOutBtn = document.getElementById('zoomOutBtn');
+const zoomInBtn = document.getElementById('zoomInBtn');
+const zoomLabel = document.getElementById('zoomLabel');
 const themeBtn = document.getElementById('themeBtn');
 const addBtn = document.getElementById('addBtn');
 const exportSyncBtn = document.getElementById('exportSyncBtn');
@@ -297,6 +301,13 @@ fwdBtn.addEventListener('click', () => window.api.nav('forward'));
 reloadBtn.addEventListener('click', () => window.api.nav('reload'));
 homeBtn.addEventListener('click', () => window.api.nav('home'));
 extBtn.addEventListener('click', () => window.api.nav('external'));
+function renderZoom(factor, has) {
+  zoomWrap.hidden = !has;
+  zoomLabel.textContent = Math.round((factor || 1) * 100) + '%';
+}
+zoomOutBtn.addEventListener('click', async () => { const r = await window.api.zoom('out'); if (r) renderZoom(r.factor, r.hasView); });
+zoomInBtn.addEventListener('click', async () => { const r = await window.api.zoom('in'); if (r) renderZoom(r.factor, r.hasView); });
+zoomLabel.addEventListener('click', async () => { const r = await window.api.zoom('reset'); if (r) renderZoom(r.factor, r.hasView); });
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
 
 // Status unduhan — umpan balik yang jujur, bukan jendela kosong / diam-diam:
@@ -372,6 +383,7 @@ function renderNav(nav) {
   homeBtn.disabled = !has;
   extBtn.disabled = !has;
   pageTitle.textContent = has ? (nav.title || nav.url || '') : '';
+  renderZoom(nav.zoom || 1, has);
 }
 
 window.api.onState((newState) => { state = newState; render(); });

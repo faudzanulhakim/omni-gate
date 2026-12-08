@@ -24,13 +24,14 @@ function loadStore() {
       // Migrasi sync v1 (docs/SYNC.md §8): beri syncId/updatedAt/deletedAt
       // pada akun/layanan lama, tanpa mengubah id lokal / partisi.
       if (!Array.isArray(data.customServices)) data.customServices = [];
+      if (!data.zoomByAccount || typeof data.zoomByAccount !== 'object') data.zoomByAccount = {};
       if (ensureSyncFields(data)) writeStoreFile(data);
       return data;
     }
   } catch { /* file belum ada / rusak -> mulai baru */ }
-  return { accounts: [], customServices: [], activeAccountId: null, theme: 'dark' };
+  return { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {} };
 }
-let store = { accounts: [], customServices: [], activeAccountId: null, theme: 'dark' };
+let store = { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {} };
 function writeStoreFile(data) {
   try {
     fs.mkdirSync(path.dirname(storePath()), { recursive: true });
@@ -177,7 +178,7 @@ function sendNavState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const view = views.get(store.activeAccountId);
   if (!view) {
-    mainWindow.webContents.send('nav-state', { hasView: false });
+    mainWindow.webContents.send('nav-state', { hasView: false, zoom: 1 });
     return;
   }
   const wc = view.webContents;
@@ -188,7 +189,30 @@ function sendNavState() {
     url: wc.getURL(),
     title: wc.getTitle(),
     loading: wc.isLoading(),
+    zoom: zoomFor(store.activeAccountId),
   });
+}
+
+// ---------- Zoom tampilan akun ----------
+// Halaman login / layanan sering terasa terlalu besar — zoom per akun
+// (langkah 10%, 50%–200%) disimpan di store supaya sekali diatur tetap
+// begitu tiap pindah akun / buka lagi aplikasi. Default 100%.
+const ZOOM_STEP = 0.1, ZOOM_MIN = 0.5, ZOOM_MAX = 2.0;
+function zoomFor(accountId) {
+  const z = (store.zoomByAccount || {})[accountId];
+  return typeof z === 'number' && z >= ZOOM_MIN && z <= ZOOM_MAX ? z : 1;
+}
+function applyZoom(accountId) {
+  const view = views.get(accountId);
+  if (view) view.webContents.setZoomFactor(zoomFor(accountId));
+}
+function setZoom(accountId, factor) {
+  const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(factor * 10) / 10));
+  if (!store.zoomByAccount) store.zoomByAccount = {};
+  store.zoomByAccount[accountId] = clamped;
+  saveStore();
+  applyZoom(accountId);
+  sendNavState();
 }
 
 // Urutan akun yang tampil di renderer (filter "Semua"): favorit dulu di
@@ -215,6 +239,23 @@ function attachShortcutHandler(webContents) {
     // Jangan pindah akun di tengah modal terbuka (view sedang disembunyikan).
     if (modalOpen) return;
     if (!(input.control || input.meta)) return;
+    // Zoom akun aktif: Ctrl+= / Ctrl+- / Ctrl+0 — jalan juga saat fokus
+    // sedang di halaman login akun, bukan cuma di sidebar.
+    if (input.key === '=' || input.key === '+' || input.key === '-') {
+      const view = activeView();
+      if (view) {
+        setZoom(store.activeAccountId, view.webContents.getZoomFactor() + (input.key === '-' ? -ZOOM_STEP : ZOOM_STEP));
+        event.preventDefault();
+      }
+      return;
+    }
+    if (input.key === '0') {
+      if (activeView()) {
+        setZoom(store.activeAccountId, 1);
+        event.preventDefault();
+      }
+      return;
+    }
     const n = parseInt(input.key, 10);
     if (Number.isInteger(n) && n >= 1 && n <= 9) {
       // Urutan yang sama dengan daftar yang tampil (tombstone disembunyikan).
@@ -354,6 +395,7 @@ function getOrCreateView(account) {
   });
   wireWebContents(view.webContents, account);
   views.set(account.id, view);
+  view.webContents.setZoomFactor(zoomFor(account.id));
   mainWindow.contentView.addChildView(view);
   view.webContents.loadURL(service.home);
   return view;
@@ -559,6 +601,20 @@ function registerIpc() {
         break;
     }
     sendNavState();
+  });
+
+  // Zoom tampilan akun aktif ('in' / 'out' / 'reset') — dipakai tombol
+  // toolbar di renderer. Nilai tersimpan per akun, lihat setZoom().
+  ipcMain.handle('zoom', (_e, { action }) => {
+    const view = activeView();
+    if (!view) return { hasView: false, factor: 1 };
+    const current = view.webContents.getZoomFactor();
+    let factor = current;
+    if (action === 'in') factor = current + ZOOM_STEP;
+    else if (action === 'out') factor = current - ZOOM_STEP;
+    else if (action === 'reset') factor = 1;
+    setZoom(store.activeAccountId, factor);
+    return { hasView: true, factor: zoomFor(store.activeAccountId) };
   });
 }
 
