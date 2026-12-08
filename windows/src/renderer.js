@@ -467,23 +467,33 @@ function handleDownloadEvent(d) {
     dlPopMeta.textContent = '';
     dlFill.style.width = '0%';
     dlPopFill.style.width = '0%';
+    dlFill.classList.remove('indeterminate');
+    dlPopFill.classList.remove('indeterminate');
     dlPopFill.classList.add('busy');
     dlPopRing.className = '';
     dlPopRing.textContent = '';
   } else if (d.type === 'progress') {
-    const pct = d.total > 0 ? Math.round((d.received / d.total) * 100) : 0;
-    const text = t('dl.progress', {
-      file: d.filename, pct, received: fmtMB(d.received), total: fmtMB(d.total),
-    });
+    // The server does not always send a total size: getTotalBytes() is then
+    // 0 for the whole download. Never show a fake "0%" and "/ 0.0 MB" —
+    // show the received MB only, with the sliding indeterminate bar.
+    const known = d.total > 0;
+    const pct = known ? Math.round((d.received / d.total) * 100) : 0;
+    const text = known
+      ? t('dl.progress', { file: d.filename, pct, received: fmtMB(d.received), total: fmtMB(d.total) })
+      : t('dl.progressUnknown', { file: d.filename, received: fmtMB(d.received) });
     dlStatus.textContent = text;
     dlPopStatus.textContent = text;
-    dlPopMeta.textContent = pct + '% · ' + fmtMB(d.received) + ' / ' + fmtMB(d.total);
-    dlFill.style.width = pct + '%';
-    dlPopFill.style.width = pct + '%';
-    dlPopFill.classList.add('busy');
+    dlPopMeta.textContent = known ? pct + '% · ' + fmtMB(d.received) + ' / ' + fmtMB(d.total) : fmtMB(d.received);
+    dlFill.style.width = known ? pct + '%' : '40%';
+    dlPopFill.style.width = known ? pct + '%' : '40%';
+    dlFill.classList.toggle('indeterminate', !known);
+    dlPopFill.classList.toggle('indeterminate', !known);
+    dlPopFill.classList.toggle('busy', known);
     dlPopRing.className = '';
     dlPopRing.textContent = '';
   } else if (d.type === 'done') {
+    dlFill.classList.remove('indeterminate');
+    dlPopFill.classList.remove('indeterminate');
     dlPopFill.classList.remove('busy');
     if (d.state === 'completed') {
       const text = t('dl.done', { file: d.filename });
