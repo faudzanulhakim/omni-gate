@@ -10,6 +10,16 @@ let state = { accounts: [], activeAccountId: null, theme: 'dark', locale: 'id', 
 
 const t = (key, vars) => window.I18N.t(state.locale, key, vars);
 
+// If the language file (i18n.js) failed to load, window.I18N is missing and
+// the first t() call throws — which used to leave a silently blank sidebar.
+// Show the failure in the list area instead so it is visible and diagnosable.
+if (typeof window.I18N === 'undefined') {
+  const warn = document.createElement('div');
+  warn.id = 'emptyList';
+  warn.textContent = 'File bahasa gagal dimuat — tutup aplikasinya sampai benar-benar keluar, lalu buka lagi.';
+  document.getElementById('accountList').appendChild(warn);
+}
+
 const listEl = document.getElementById('accountList');
 const serviceSelect = document.getElementById('serviceSelect');
 const brandTagline = document.getElementById('brandTagline');

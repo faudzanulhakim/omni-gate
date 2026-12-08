@@ -177,7 +177,13 @@ function normalizeLocale(value) {
 
 // Look up a key in the given locale (falling back to English, then the key
 // itself), replacing {placeholders} from vars.
-function t(locale, key, vars) {
+// NOTE: this function is intentionally NOT named `t` — the name `t` is used
+// by renderer.js for its own local helper, and a top-level `function t`
+// here would share the global scope with it (both are classic <script>s)
+// and break the whole renderer with "Identifier 't' has already been
+// declared". That exact collision shipped in the i18n build and left the
+// sidebar blank (no accounts, no services, empty Add button).
+function translate(locale, key, vars) {
   const table = STRINGS[normalizeLocale(locale)] || STRINGS.en;
   let text = table[key];
   if (typeof text !== 'string') text = STRINGS.en[key];
@@ -190,7 +196,7 @@ function t(locale, key, vars) {
   return text;
 }
 
-const api = { STRINGS, DEFAULT_LOCALE, isLocale, normalizeLocale, t };
+const api = { STRINGS, DEFAULT_LOCALE, isLocale, normalizeLocale, t: translate };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.I18N = api;
