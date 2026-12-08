@@ -114,6 +114,29 @@ function installTrackerBlocker(ses, partition) {
   });
 }
 
+// User-Agent Client Hints (Sec-CH-UA, ...) that a real Chromium browser
+// sends on every navigation. Electron sends NONE — a local probe showed
+// the view's requests carry the spoofed Chrome user agent but zero
+// Sec-CH-UA headers, and Google rejects that impossible combination as
+// "browser may not be secure". Add the hints a real Chromium 134 on
+// Windows sends, consistent with the navigator.userAgentData brands the
+// view reports (Chromium/134 + Not:A-Brand/24). Real Chromium's user agent
+// string also says "Chrome/134.0.0.0", so this matches a genuine Chromium
+// browser exactly.
+const CLIENT_HINT_HEADERS = {
+  'sec-ch-ua': '"Chromium";v="134", "Not-A.Brand";v="24"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"Windows"',
+};
+const clientHintsPartitions = new Set();
+function installClientHints(ses, partition) {
+  if (clientHintsPartitions.has(partition)) return;
+  clientHintsPartitions.add(partition);
+  ses.webRequest.onBeforeSendHeaders({ urls: ['*://*/*'] }, (details, callback) => {
+    callback({ requestHeaders: { ...details.requestHeaders, ...CLIENT_HINT_HEADERS } });
+  });
+}
+
 // ---------- Main window & per-account views ----------
 let mainWindow = null;
 const views = new Map(); // accountId -> WebContentsView (kept alive in the background)
@@ -292,6 +315,7 @@ function wireWebContents(wc, account) {
   const service = serviceForAccount(account);
   const ses = session.fromPartition(partitionFor(account));
   installTrackerBlocker(ses, partitionFor(account));
+  installClientHints(ses, partitionFor(account));
   // Plain Chrome user agent — see CHROME_USER_AGENT above. Applies to
   // account views and their login popups (both go through here).
   wc.setUserAgent(CHROME_USER_AGENT);
