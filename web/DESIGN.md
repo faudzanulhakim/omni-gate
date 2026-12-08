@@ -4,7 +4,7 @@ Direction decision: delegated (user asked for an anti-slop UI upgrade
 across web + Android + Windows; direction picked by Orion, recorded here).
 
 ## Product direction
-Ade's one access point for many accounts across AI services. Primary action:
+Ade's one access point for many Muse accounts. Primary action:
 open the right account's official site fast. The web surface is a registry +
 launcher; true per-account sessions live in the Android/Windows apps.
 

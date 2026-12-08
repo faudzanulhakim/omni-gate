@@ -2,13 +2,11 @@
 
 # Omni Gate
 
-One gateway for many AI accounts. One app / web, many accounts
+One gateway for many Muse accounts. One app / web, many accounts
 on the same service, without switching logins and without losing
 the session that is currently running.
 
-Built-in services (8): **Muse, ChatGPT, Gemini, Claude, Copilot,
-Perplexity, DeepSeek, Grok**. Each service can have unlimited
-accounts.
+Built-in service: **Muse**. Unlimited accounts.
 
 ## How it works
 
@@ -23,8 +21,7 @@ accounts.
   hints, plans, notes — **no passwords**) and opens the service's
   official site in a new tab.
 
-This app is unofficial. It is not affiliated with Meta, OpenAI,
-Google, Anthropic, Microsoft, xAI, DeepSeek, or Perplexity.
+This app is unofficial. It is not affiliated with Meta.
 No passwords / API keys are stored by the app.
 
 ## Repo structure

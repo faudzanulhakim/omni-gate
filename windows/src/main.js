@@ -114,31 +114,6 @@ function installTrackerBlocker(ses, partition) {
   });
 }
 
-// User-Agent Client Hints (Sec-CH-UA, ...) that a real Chromium browser
-// sends on every navigation. Electron sends NONE — a local probe showed
-// the view's requests carry the spoofed Chrome user agent but zero
-// Sec-CH-UA headers, and Google rejects that impossible combination as
-// "browser may not be secure". The hints must match a genuine Google
-// Chrome 134 on Windows exactly, including the "Google Chrome" brand:
-// the "browser may not be secure" page is Google's server-side
-// disallowed_useragent error, decided from the request headers alone.
-// (navigator.userAgentData brands in the page still report Chromium —
-// Electron is Chromium-based and there is no API to change that — but
-// the server-side gate only sees these headers.)
-const CLIENT_HINT_HEADERS = {
-  'sec-ch-ua': '"Google Chrome";v="134", "Chromium";v="134", "Not-A.Brand";v="24"',
-  'sec-ch-ua-mobile': '?0',
-  'sec-ch-ua-platform': '"Windows"',
-};
-const clientHintsPartitions = new Set();
-function installClientHints(ses, partition) {
-  if (clientHintsPartitions.has(partition)) return;
-  clientHintsPartitions.add(partition);
-  ses.webRequest.onBeforeSendHeaders({ urls: ['*://*/*'] }, (details, callback) => {
-    callback({ requestHeaders: { ...details.requestHeaders, ...CLIENT_HINT_HEADERS } });
-  });
-}
-
 // ---------- Main window & per-account views ----------
 let mainWindow = null;
 const views = new Map(); // accountId -> WebContentsView (kept alive in the background)
@@ -174,12 +149,30 @@ function layoutViews() {
   }
 }
 
+// Service ids the UI knows: the built-in list + active custom services.
+// Accounts whose service is NOT known (e.g. a service removed from the
+// built-in list) are hidden from the UI but KEPT in the store — their data
+// and sessions are never deleted, they just get no view, no number, and no
+// sync resurrection (sync import rejects unknown built-in serviceIds).
+function knownServiceIds() {
+  const ids = new Set(SERVICES.map((s) => s.id));
+  for (const s of (store.customServices || [])) {
+    if (!s.deletedAt) ids.add(customServiceKey(s.syncId));
+  }
+  return ids;
+}
+function isVisibleAccount(account) {
+  return !account.deletedAt && knownServiceIds().has(account.serviceId);
+}
+
 // State sent to the renderer: tombstones (non-null deletedAt) are NOT
-// shown, and active custom services are included as services.
+// shown, accounts of unknown services are NOT shown (kept in the store),
+// and active custom services are included as services.
 function publicState() {
   const customServices = (store.customServices || []).filter((s) => !s.deletedAt);
+  const knownIds = knownServiceIds();
   return {
-    accounts: store.accounts.filter((a) => !a.deletedAt),
+    accounts: store.accounts.filter((a) => !a.deletedAt && knownIds.has(a.serviceId)),
     activeAccountId: store.activeAccountId,
     theme: store.theme,
     locale: normalizeLocale(store.locale),
@@ -243,15 +236,14 @@ function setZoom(accountId, factor) {
   sendNavState();
 }
 
-// The account order shown in the renderer ("All" filter): favorites first in
+// The account order shown in the renderer: favorites first in
 // the "Main switch" band, then per service in state.services order,
 // non-favorite accounts only — exactly matching the badge numbering in
 // renderer.js. Used by Ctrl+1-9 so the pressed number matches
-// the displayed badge number. Accounts whose service is not in the
-// service list (e.g. a deleted custom service) are not shown in the renderer,
-// so they get no number here.
+// the displayed badge number. Only visible accounts (known service, not
+// a tombstone) are ordered — hidden accounts get no number here.
 function visibleAccountOrder() {
-  const accounts = store.accounts.filter((a) => !a.deletedAt);
+  const accounts = store.accounts.filter((a) => isVisibleAccount(a));
   const services = publicState().services;
   const favorites = accounts.filter((a) => a.favorite);
   const rest = [];
@@ -296,17 +288,6 @@ function attachShortcutHandler(webContents) {
   });
 }
 
-// Google sign-in (and some other identity providers) refuse embedded
-// browsers: the default Electron user agent literally contains "Electron",
-// so Google's sign-in flow bounces back to the email step after the
-// password submit instead of redirecting to the app callback (seen in the
-// debug log: zero blocked navigations, Google itself redirects to its own
-// identifier with the same OAuth state). Account views therefore identify
-// as plain Chrome on Windows — same Chromium version as this Electron
-// build, only without the Electron token — so login pages treat the view
-// like a normal browser.
-const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
-
 const wiredWebContents = new Set(); // ids of webContents that already have guards installed
 
 function wireWebContents(wc, account) {
@@ -317,10 +298,6 @@ function wireWebContents(wc, account) {
   const service = serviceForAccount(account);
   const ses = session.fromPartition(partitionFor(account));
   installTrackerBlocker(ses, partitionFor(account));
-  installClientHints(ses, partitionFor(account));
-  // Plain Chrome user agent — see CHROME_USER_AGENT above. Applies to
-  // account views and their login popups (both go through here).
-  wc.setUserAgent(CHROME_USER_AGENT);
 
   wc.setWindowOpenHandler(({ url }) => {
     // Tracker: deny silently, never forward to the default browser.
@@ -446,7 +423,9 @@ function getOrCreateView(account) {
 
 function switchAccount(accountId) {
   const account = store.accounts.find((a) => a.id === accountId);
-  if (!account || account.deletedAt) return;
+  // Hidden accounts (unknown service) can never become active — the
+  // renderer never shows them, so this only guards stale IPC / shortcuts.
+  if (!account || !isVisibleAccount(account)) return;
   store.activeAccountId = accountId;
   saveStore();
   getOrCreateView(account);
@@ -480,12 +459,13 @@ async function purgeAccountViewAndSession(account) {
   }
 }
 
-// If the active account is already a tombstone (deleted / lost a merge), move to
-// another active account that still exists; return true if the active account changed.
+// If the active account is already a tombstone (deleted / lost a merge)
+// or its service is no longer known, move to another visible account
+// that still exists; return true if the active account changed.
 function ensureActiveAccount() {
   const active = store.accounts.find((a) => a.id === store.activeAccountId);
-  if (active && !active.deletedAt) return false;
-  const next = store.accounts.find((a) => !a.deletedAt);
+  if (active && isVisibleAccount(active)) return false;
+  const next = store.accounts.find((a) => isVisibleAccount(a));
   store.activeAccountId = next ? next.id : null;
   if (next) getOrCreateView(next);
   return true;
@@ -494,7 +474,7 @@ function ensureActiveAccount() {
 // The theme toggle must reach the account webviews too, not just the app's
 // own sidebar/toolbar: nativeTheme.themeSource drives the
 // prefers-color-scheme media query in every renderer, so sites set to
-// follow the system theme (ChatGPT, Gemini, ...) switch with the toggle.
+// follow the system theme switch with the toggle.
 // Sites locked to Light/Dark in their own settings keep their own choice.
 function applyNativeTheme() {
   try {
@@ -705,9 +685,9 @@ function createWindow() {
 
   if (store.activeAccountId) {
     const active = store.accounts.find((a) => a.id === store.activeAccountId);
-    if (active && !active.deletedAt) getOrCreateView(active);
+    if (active && isVisibleAccount(active)) getOrCreateView(active);
     else ensureActiveAccount();
-  } else if (store.accounts.some((a) => !a.deletedAt)) {
+  } else if (store.accounts.some((a) => isVisibleAccount(a))) {
     ensureActiveAccount();
   }
   layoutViews();

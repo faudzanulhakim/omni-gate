@@ -81,45 +81,6 @@ class MainActivity : Activity() {
                 listOf("muse.ai", "meta.com", "facebook.com", "fb.com", "instagram.com",
                     "accountscenter.meta.com", "fbcdn.net", "fbsbx.com", "meta.ai"),
                 Color.rgb(91, 141, 239)
-            ),
-            ServiceDef(
-                "chatgpt", "ChatGPT", "https://chatgpt.com",
-                listOf("chatgpt.com", "chat.openai.com", "openai.com", "auth.openai.com",
-                    "accounts.google.com", "login.microsoftonline.com", "microsoftonline.com",
-                    "appleid.apple.com"),
-                Color.rgb(15, 164, 122)
-            ),
-            ServiceDef(
-                "gemini", "Gemini", "https://gemini.google.com",
-                listOf("gemini.google.com", "google.com", "accounts.google.com", "gstatic.com",
-                    "googleapis.com", "googleusercontent.com"),
-                Color.rgb(232, 113, 10)
-            ),
-            ServiceDef(
-                "claude", "Claude", "https://claude.ai",
-                listOf("claude.ai", "anthropic.com", "accounts.google.com", "appleid.apple.com"),
-                Color.rgb(217, 119, 87)
-            ),
-            ServiceDef(
-                "copilot", "Copilot", "https://copilot.microsoft.com",
-                listOf("copilot.microsoft.com", "microsoft.com", "login.microsoftonline.com",
-                    "microsoftonline.com", "live.com"),
-                Color.rgb(47, 128, 237)
-            ),
-            ServiceDef(
-                "perplexity", "Perplexity", "https://www.perplexity.ai",
-                listOf("perplexity.ai", "accounts.google.com", "appleid.apple.com"),
-                Color.rgb(32, 128, 141)
-            ),
-            ServiceDef(
-                "deepseek", "DeepSeek", "https://chat.deepseek.com",
-                listOf("deepseek.com", "accounts.google.com"),
-                Color.rgb(77, 107, 254)
-            ),
-            ServiceDef(
-                "grok", "Grok", "https://grok.com",
-                listOf("grok.com", "x.com", "twitter.com", "accounts.google.com", "appleid.apple.com"),
-                Color.rgb(136, 136, 136)
             )
         )
     }
@@ -147,7 +108,6 @@ class MainActivity : Activity() {
     private var cTextInvert = 0
     private var cMutedInvert = 0
     private var cOk = 0
-    private var filterServiceId: String? = null
 
     private lateinit var root: FrameLayout
     private lateinit var homeContainer: LinearLayout
@@ -175,8 +135,28 @@ class MainActivity : Activity() {
             // fall back to the first service, like the old behavior for unknown ids.
             return SERVICES[0]
         }
-        return SERVICES.first { it.id == id }
+        // Unknown built-in id (e.g. a service removed from the list):
+        // fall back to the first service instead of throwing.
+        return SERVICES.firstOrNull { it.id == id } ?: SERVICES[0]
     }
+
+    /** True when the service of this id is still known (built-in or active custom). */
+    private fun isKnownService(id: String): Boolean {
+        if (SERVICES.any { it.id == id }) return true
+        if (id.startsWith("custom-")) {
+            val syncId = id.removePrefix("custom-")
+            return customServices.any { it.syncId == syncId && it.deletedAt == null }
+        }
+        return false
+    }
+
+    /**
+     * Accounts the UI may show: not deleted, and their service is still
+     * known. Accounts of removed services stay stored (and keep syncing
+     * as tombstones) but are never listed, counted, or opened.
+     */
+    private fun visibleAccounts(): List<Account> =
+        accounts.filter { it.deletedAt == null && isKnownService(it.serviceId) }
 
     /** All services shown on the home screen: built-in + active custom ones. */
     private fun allServices(): List<ServiceDef> {
@@ -260,7 +240,7 @@ class MainActivity : Activity() {
         // Restore the last opened account (e.g. after a theme change)
         val lastOpen = prefs.getString("open_account_id", null)
         if (lastOpen != null) {
-            accounts.firstOrNull { it.id == lastOpen && it.deletedAt == null }?.let { openAccount(it, restore = true) }
+            accounts.firstOrNull { it.id == lastOpen && isKnownService(it.serviceId) && it.deletedAt == null }?.let { openAccount(it, restore = true) }
         }
     }
 
@@ -652,7 +632,7 @@ class MainActivity : Activity() {
     // Ledger Line (v2): 3 stat cells — total accounts, total services, favorites.
     // The first cell is filled with accent yellow; numbers use bold mono.
     private fun ledgerView(): View {
-        val live = accounts.filter { it.deletedAt == null }
+        val live = visibleAccounts()
         val stats = listOf(
             Triple(live.size.toString(), t("ledger.accounts"), true),
             Triple(allServices().size.toString(), t("ledger.services"), false),
@@ -703,7 +683,7 @@ class MainActivity : Activity() {
     // The Breakout (v2): favorite accounts as an inverted dark band
     // ("Main switch"). Null when there are no favorite accounts yet.
     private fun favoritesBand(): View? {
-        val favs = accounts.filter { it.favorite && it.deletedAt == null }
+        val favs = visibleAccounts().filter { it.favorite }
         if (favs.isEmpty()) return null
         val band = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -733,41 +713,6 @@ class MainActivity : Activity() {
             band.addView(row)
         }
         return band
-    }
-
-    // Filter chips (v2): horizontal scroll, one chip per service + "All",
-    // each with an account count. The active chip is filled with accent yellow.
-    private fun filterChipsView(): View {
-        val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(16), dp(8), dp(16), dp(4))
-        }
-        val live = accounts.filter { it.deletedAt == null }
-        val chips = mutableListOf<Pair<String?, String>>()
-        chips.add(null to t("filter.all", "n" to live.size.toString()))
-        for (svc in allServices()) {
-            val n = live.count { it.serviceId == svc.id }
-            chips.add(svc.id to "${svc.name} ($n)")
-        }
-        for ((id, text) in chips) {
-            val active = filterServiceId == id
-            val chip = Button(this).apply {
-                this.text = text; textSize = 12f; isAllCaps = false
-                typeface = Typeface.MONOSPACE
-                if (active) setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (active) cAccentText else cText)
-                background = if (active) hardOffsetDrawable(cAccent, 6, 2, cAccentText, 2)
-                    else rectBg(cPanel, 6, cLine, 1)
-                minWidth = 0; minHeight = 0
-                minimumHeight = dp(40)
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                setOnClickListener { filterServiceId = id; buildHome() }
-            }
-            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) })
-        }
-        scroll.addView(row)
-        return scroll
     }
 
     private fun showPickServiceDialog() {
@@ -853,7 +798,8 @@ class MainActivity : Activity() {
         homeContainer.addView(syncRow)
 
         // Control Deck v2: stat ledger, service strip, favorites band,
-        // prominent add-account button, then filter chips.
+        // prominent add-account button. (No filter chips: the app is
+        // Muse-only, so there is nothing to filter.)
         homeContainer.addView(ledgerView())
         homeContainer.addView(marqueeView())
         favoritesBand()?.let { band ->
@@ -869,10 +815,15 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(4))
         }
         val addMainBtn = smallButton(t("home.addAccount"), primary = true)
-        addMainBtn.setOnClickListener { showPickServiceDialog() }
+        // Muse-only: with a single service there is nothing to pick —
+        // go straight to the add dialog. The picker survives only for
+        // the case where custom services (via sync import) exist too.
+        addMainBtn.setOnClickListener {
+            val svcs = allServices()
+            if (svcs.size == 1) showAddAccountDialog(svcs[0]) else showPickServiceDialog()
+        }
         addWrap.addView(addMainBtn, LinearLayout.LayoutParams(-1, -2))
         homeContainer.addView(addWrap)
-        homeContainer.addView(filterChipsView())
 
         if (!multiProfile) {
             val warn = label(t("home.webviewWarning"), 12f, cDanger)
@@ -886,8 +837,8 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(4), dp(12), dp(16))
         }
 
-        // v2: 1 full-width column on phones; the filter chip picks the shown service.
-        val visibleServices = allServices().filter { filterServiceId == null || it.id == filterServiceId }
+        // v2: 1 full-width column on phones; one card per service.
+        val visibleServices = allServices()
         for (svc in visibleServices) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1214,6 +1165,9 @@ class MainActivity : Activity() {
     }
 
     private fun openAccount(acc: Account, restore: Boolean = false) {
+        // Never open an account whose service is unknown (removed service):
+        // its data stays stored, but it has no home page to open.
+        if (!isKnownService(acc.serviceId) || acc.deletedAt != null) return
         currentAccount = acc
         prefs.edit().putString("open_account_id", acc.id).apply()
         homeContainer.visibility = View.GONE

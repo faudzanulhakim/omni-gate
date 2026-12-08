@@ -8,6 +8,7 @@
 - Parent conversation technical finding: embedding the services' web UIs in one page is blocked by the services (X-Frame-Options) and web logins collide on cookies in one browser profile — so the honest web version is a registry + launcher: accounts are registered once with labels/notes, and each account opens its service's official site in a new tab.
 - `Yang web deploy di artifact dlong` (current request: deploy the existing Omni-Gate web implementation, already built and pushed to GitHub at ~/workspace/omni-gate/web, into this artifact slug multi-ai-akun)
 - Sync v1 was implemented and accepted in the parent conversation: file-based `omni-gate-sync.json`, last-write-wins per syncId, tombstones, spec at ~/workspace/omni-gate/docs/SYNC.md — included in this deploy.
+- 2026-12-08: ADE reversed the multi-service decision — Omni Gate is now Muse-only (the 7 other built-in services were removed from Windows/Android/Web after the Google sign-in fix for ChatGPT could not be made to work). The 8-service proposal above is history, not the current catalog; accounts of the removed services stay stored but are hidden, and sync import rejects them.
 
 ## Tested sources
 ### Existing Omni-Gate web implementation (~/workspace/omni-gate/web)

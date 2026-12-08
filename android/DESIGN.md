@@ -2,7 +2,7 @@
 
 ## Design Read
 
-- Surface: Operate tool — a desktop/mobile switchboard for AI accounts; density first, decoration last.
+- Surface: Operate tool — a desktop/mobile switchboard for Muse accounts; density first, decoration last.
 - Audience: the owner of the accounts, using it many times a day; the interface must read at a glance, mid-task.
 - Visual language: an electrical switchboard / ledger desk — flat ink and paper surfaces, one signal-yellow actuator color, numbered toggles, ruled ledger rows. Nothing glows, nothing floats.
 - ENERGY 2 / RHYTHM 2 / MOTION 1 — one dominant element (the live account view), steady ledger rhythm in the list, motion only as 120ms press/hover feedback.
@@ -30,13 +30,6 @@ Service identity colors — used ONLY as a small flat square chip (12px, 2px rad
 | Service | Color |
 | --- | --- |
 | Muse | #5B8DEF |
-| ChatGPT | #0FA47A |
-| Gemini | #E8710A |
-| Claude | #D97757 |
-| Copilot | #2F80ED |
-| Perplexity | #20808D |
-| DeepSeek | #4D6BFE |
-| Grok | #888888 |
 
 - Type: Space Grotesk (display/headings, bundled woff2 on Windows; strong system grotesque on Android), Segoe UI / system (UI text on Windows), JetBrains Mono / Typeface.MONOSPACE for account numbers and shortcut hints only. Scale: 12 / 14 / 16 / 20 / 28px — five sizes, nothing under 12px.
 - Spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32px.

@@ -358,7 +358,9 @@ export function App() {
   }, [data.data, locale]);
   const serviceByKey = useMemo(() => { const m = new Map<string, ServiceDef>(); for (const s of services) m.set(s.key, s); return m; }, [services]);
   const serviceLoginHint = (s: ServiceDef) => (locale === "en" ? (s.loginHintEn || s.loginHint) : s.loginHint);
-  const accounts = data.data?.accounts ?? [];
+  // Accounts of a service that no longer exists (e.g. a removed built-in
+  // service) stay in the database but are never listed, counted, or opened.
+  const accounts = (data.data?.accounts ?? []).filter((a) => serviceByKey.has(a.serviceId));
   const accountsByService = useMemo(() => {
     const map = new Map<string, Account[]>();
     for (const a of accounts) { const list = map.get(a.serviceId) ?? []; list.push(a); map.set(a.serviceId, list); }

@@ -13,7 +13,7 @@ package com.orion.multiaiakun
  */
 object AppStrings {
     private val en: Map<String, String> = mapOf(
-        "app.tagline" to "One door for all your AI accounts.",
+        "app.tagline" to "One door for all your Muse accounts.",
         "webview.updateTitle" to "WebView needs an update",
         "webview.updateMessage" to "This app needs the latest Android System WebView so each account's login stays separate. Update it via the Play Store, then reopen the app. Without it, all accounts will share the same login session.",
         "webview.openStore" to "Open Play Store",
@@ -37,12 +37,11 @@ object AppStrings {
         "ledger.services" to "SERVICES",
         "ledger.favorites" to "FAVORITES",
         "fav.band" to "★  MAIN SWITCH",
-        "filter.all" to "All ({n})",
         "service.count" to "{n} ACCOUNTS",
         "home.addAccount" to "+ Add Account",
         "home.addAccountService" to "+ Add account",
         "home.emptyService" to "No accounts yet. Tap Add account to create a new login profile.",
-        "home.disclaimer" to "Unofficial app. Not affiliated with Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, or Perplexity.",
+        "home.disclaimer" to "Unofficial app. Not affiliated with Meta.",
         "home.webviewWarning" to "Note: the Android System WebView on this phone does not support separate profiles yet. Update WebView via the Play Store so each account's login stays separate.",
         "theme.light" to "Light theme",
         "theme.dark" to "Dark theme",
@@ -74,7 +73,7 @@ object AppStrings {
     )
 
     private val id: Map<String, String> = mapOf(
-        "app.tagline" to "Satu pintu untuk semua akun AI kamu.",
+        "app.tagline" to "Satu pintu untuk semua akun Muse kamu.",
         "webview.updateTitle" to "WebView perlu diperbarui",
         "webview.updateMessage" to "Aplikasi ini butuh Android System WebView versi terbaru agar login tiap akun terpisah. Perbarui lewat Play Store lalu buka ulang aplikasi. Tanpa itu, semua akun akan berbagi sesi login yang sama.",
         "webview.openStore" to "Buka Play Store",
@@ -98,12 +97,11 @@ object AppStrings {
         "ledger.services" to "LAYANAN",
         "ledger.favorites" to "FAVORIT",
         "fav.band" to "★  SAKLAR UTAMA",
-        "filter.all" to "Semua ({n})",
         "service.count" to "{n} AKUN",
         "home.addAccount" to "+ Tambah Akun",
         "home.addAccountService" to "+ Tambah akun",
         "home.emptyService" to "Belum ada akun. Ketuk Tambah akun untuk membuat profil login baru.",
-        "home.disclaimer" to "Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.",
+        "home.disclaimer" to "Aplikasi tidak resmi. Tidak berafiliasi dengan Meta.",
         "home.webviewWarning" to "Perhatian: Android System WebView di HP ini belum mendukung profil terpisah. Perbarui WebView lewat Play Store agar login tiap akun tidak tercampur.",
         "theme.light" to "Tema terang",
         "theme.dark" to "Tema gelap",

@@ -1,6 +1,6 @@
 {
   "author": "Orion",
-  "description": "Omni Gate — one Windows app for many Muse, ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, and Grok accounts. Each account has a separate login session and stays active when switching accounts.",
+  "description": "Omni Gate — one Windows app for many Muse accounts. Each account has a separate login session and stays active when switching accounts.",
   "license": "Apache-2.0",
   "main": "src/main.js",
   "name": "multi-ai-akun",

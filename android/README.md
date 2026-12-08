@@ -1,15 +1,14 @@
 # Omni Gate (Android)
 
-A single-gateway Android app for many AI accounts. Muse is the
-primary (first) service, followed by ChatGPT, Gemini, Claude,
-Copilot, Perplexity, DeepSeek, and Grok. Each account runs in a
+A single-gateway Android app for many Muse accounts. Muse is the
+only built-in service. Each account runs in a
 separate WebView profile (AndroidX WebKit MULTI_PROFILE), so each
 account's cookies & login sessions are truly separated and many
 accounts can be logged in at the same time in one app. No limit
 on the number of accounts, no license/premium.
 
 - Package: `com.orion.multiaiakun`
-- Version: 1.0.0 (versionCode 3), minSdk 26, targetSdk 35
+- Version: 1.0.0 (versionCode 4), minSdk 26, targetSdk 35
 - Permission: only `android.permission.INTERNET`
 - Debug-signed APK: `Omni-Gate.apk` in this folder
   (see the sha256 in GitHub release v1.0.0)
@@ -42,7 +41,6 @@ enough.
 
 ## Notes
 
-Unofficial app. Not affiliated with Meta, OpenAI, Google, Anthropic,
-Microsoft, xAI, DeepSeek, or Perplexity. The APK is signed with a
+Unofficial app. Not affiliated with Meta. The APK is signed with a
 debug key — for wide distribution, re-sign with your own release
 keystore.

@@ -1,14 +1,13 @@
 # Omni Gate (Windows)
 
-A single-window Windows desktop app for many AI accounts — the
+A single-window Windows desktop app for many Muse accounts — the
 Windows version of Omni Gate (Android), following the reference
 app pattern: account sidebar on the left, the service running in
 the right panel, fast account switching with Ctrl+1 through
 Ctrl+9, and each account staying on its page even after you
 switch away to another account.
 
-Muse is the primary (first) service, followed by ChatGPT, Gemini,
-Claude, Copilot, Perplexity, DeepSeek, and Grok. No limit on the
+Muse is the only built-in service. No limit on the
 number of accounts, no license/premium.
 
 - App name: `Omni Gate`, appId `com.orion.multiaiakun.windows`, version 1.0.1
@@ -53,8 +52,7 @@ project's root folder as `Omni-Gate-Windows.zip`.
 
 ## Notes
 
-Unofficial app. Not affiliated with Meta, OpenAI, Google, Anthropic,
-Microsoft, xAI, DeepSeek, or Perplexity. This build was created and
+Unofficial app. Not affiliated with Meta. This build was created and
 verified statically on Linux (package contents, metadata, and the
 app archive were checked); the app has not been run on Windows yet —
 first testing is done by the user on their own PC.

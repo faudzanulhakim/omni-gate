@@ -53,13 +53,6 @@ type ImportSummary = z.infer<typeof importSummary>;
 // and not one of these keys is rejected on import (SYNC.md §7).
 const BUILTIN_SERVICE_IDS = new Set([
   "muse",
-  "chatgpt",
-  "gemini",
-  "claude",
-  "copilot",
-  "perplexity",
-  "deepseek",
-  "grok",
 ]);
 
 // Lazy backfill (SYNC.md §8): old rows without a syncId get a new UUID and

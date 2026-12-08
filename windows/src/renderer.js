@@ -24,7 +24,6 @@ if (typeof window.I18N === 'undefined') {
 }
 
 const listEl = document.getElementById('accountList');
-const serviceSelect = document.getElementById('serviceSelect');
 const brandTagline = document.getElementById('brandTagline');
 const brandLogo = document.getElementById('brandLogo');
 const ledgerLine = document.getElementById('ledgerLine');
@@ -103,8 +102,6 @@ function applyStrings() {
   ledgerAccountsLabel.textContent = t('ledger.accounts');
   ledgerServicesLabel.textContent = t('ledger.services');
   ledgerFavsLabel.textContent = t('ledger.favorites');
-  serviceSelect.title = t('service.selectTitle');
-  serviceSelect.setAttribute('aria-label', t('service.selectTitle'));
   addBtn.innerHTML = ICON.plus + '<span>' + t('add.addAccount') + '</span>';
   exportSyncBtn.title = t('export.title');
   exportSyncBtn.setAttribute('aria-label', t('export.title'));
@@ -154,8 +151,7 @@ function renderSticker() {
   serviceTag.textContent = serviceOf(active).name;
 }
 
-// The ledger counts what the list is currently showing, so a provider
-// filter shows that provider's numbers — not the totals of all providers.
+// The ledger counts what the list is currently showing.
 function renderLedger(visible) {
   const servicesInUse = state.services.filter(
     (s) => visible.some((a) => a.serviceId === s.id),
@@ -218,40 +214,17 @@ function render() {
   applyStrings();
   applyTheme();
   renderSticker();
-  const currentService = serviceSelect.value;
-  serviceSelect.innerHTML = '';
-  // First option: all services (the default view). Picking a provider
-  // filters the list to that provider only — an empty provider shows an
-  // empty list, never the accounts of another provider.
-  const allOpt = document.createElement('option');
-  allOpt.value = 'all';
-  allOpt.textContent = t('service.all');
-  serviceSelect.appendChild(allOpt);
-  for (const s of state.services) {
-    const opt = document.createElement('option');
-    opt.value = s.id;
-    opt.textContent = s.name;
-    serviceSelect.appendChild(opt);
-  }
-  const filter = (currentService === 'all' || state.services.some((s) => s.id === currentService))
-    ? (currentService || 'all') : 'all';
-  serviceSelect.value = filter;
-
-  const visible = filter === 'all'
-    ? state.accounts
-    : state.accounts.filter((a) => a.serviceId === filter);
+  // No provider filter: the app is Muse-only, so the list always shows
+  // every visible account (main.js already hides accounts whose service
+  // is unknown — their data stays in the store, they just are not shown).
+  const visible = state.accounts;
   renderLedger(visible);
 
   listEl.innerHTML = '';
   if (!visible.length) {
     const div = document.createElement('div');
     div.id = 'emptyList';
-    if (filter === 'all') {
-      div.textContent = t('empty.noAccounts');
-    } else {
-      const service = state.services.find((s) => s.id === filter);
-      div.textContent = t('empty.noServiceAccounts', { service: service ? service.name : filter });
-    }
+    div.textContent = t('empty.noAccounts');
     listEl.appendChild(div);
     return;
   }
@@ -284,7 +257,6 @@ function render() {
   }
 
   for (const service of state.services) {
-    if (filter !== 'all' && service.id !== filter) continue;
     // Favorites are already in the band; panels hold non-favorites only.
     const accounts = visible.filter((a) => a.serviceId === service.id && !a.favorite);
     if (!accounts.length) continue;
@@ -328,16 +300,10 @@ function openNameModal(kind, account) {
   // this modal is visible and clickable; restored in closeNameModal().
   window.api.modalOpen(true);
   if (kind === 'add') {
-    // The select is the provider filter; a new account belongs to the
-    // selected provider. When "All services" is showing, use the active
-    // account's provider (or the first service) so Add still has a target.
-    let serviceId = serviceSelect.value;
-    if (!serviceId || serviceId === 'all' || !state.services.some((s) => s.id === serviceId)) {
-      const active = state.accounts.find((a) => a.id === state.activeAccountId);
-      serviceId = (active && state.services.some((s) => s.id === active.serviceId))
-        ? active.serviceId
-        : (state.services[0] ? state.services[0].id : 'muse');
-    }
+    // Muse-only: a new account always belongs to the first service (Muse).
+    // Custom services (added via sync import) keep their accounts, but new
+    // accounts are never created under them from this UI.
+    const serviceId = state.services[0] ? state.services[0].id : 'muse';
     const service = state.services.find((s) => s.id === serviceId);
     const count = state.accounts.filter((a) => a.serviceId === serviceId).length;
     nameMode = { kind: 'add', serviceId };
@@ -424,8 +390,6 @@ zoomInBtn.addEventListener('click', async () => { const r = await window.api.zoo
 zoomLabel.addEventListener('click', async () => { const r = await window.api.zoom('reset'); if (r) renderZoom(r.factor, r.hasView); });
 themeBtn.addEventListener('click', () => window.api.setTheme(state.theme === 'light' ? 'dark' : 'light'));
 langBtn.addEventListener('click', () => window.api.setLocale(state.locale === 'id' ? 'en' : 'id'));
-// Picking a provider filters the account list to that provider only.
-serviceSelect.addEventListener('change', render);
 
 // Download status — honest feedback, not an empty window / silent download:
 // file name at start, percent + MB while running, and the final result
