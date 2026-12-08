@@ -48,9 +48,11 @@ The stable cross-platform identity is `syncId` — a UUID string
   Windows/Android use random strings). The local `id` never leaves
   the sync file and is never read from the sync file.
 - Every account and every custom service has exactly one `syncId`.
-- Built-in services (muse, chatgpt, gemini, claude, copilot,
-  perplexity, deepseek, grok) do **not** go into `services` — every
-  platform already knows them from the built-in catalog.
+- The only built-in service is `muse` — it does **not** go into
+  `services`, every platform already knows it from the built-in
+  catalog. (ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek
+  and Grok were removed on 2026-12-08; accounts of those services
+  are skipped on import, their local data is kept but hidden.)
 
 ## 3. Account record (`accounts[]`)
 
@@ -210,10 +212,10 @@ A record is skipped one by one (`skipped`) when:
   `deletedAt` is non-null but not a parseable ISO date,
 - `serviceId` is not a non-empty string, or
   `serviceId == "custom"` but `serviceSyncId` is empty, or
-  `serviceId` is not `"custom"` and not one of the built-in
-  service keys (muse, chatgpt, gemini, claude, copilot, perplexity,
-  deepseek, grok) — orphan accounts from unknown services are
-  rejected the same way on all three platforms,
+  `serviceId` is not `"custom"` and not `"muse"` (the only
+  built-in service key since 2026-12-08) — orphan accounts from
+  unknown or removed services are rejected the same way on all
+  three platforms,
 - `label` / `name` is empty or > 80 / > 60 characters,
   `loginHint` > 120, `plan` > 60, `note` > 300,
 - custom service: `url` is not `http(s)://…` or > 300 characters,
