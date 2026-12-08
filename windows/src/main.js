@@ -114,12 +114,17 @@ function installTrackerBlocker(ses, partition) {
 // ---------- Jendela utama & view per akun ----------
 let mainWindow = null;
 const views = new Map(); // accountId -> WebContentsView (tetap hidup di latar)
+// Modal di DOM jendela utama tidak bisa tampil di atas WebContentsView
+// (view native selalu di atas konten DOM), jadi selama ada modal terbuka
+// view akun aktif disembunyikan sementara — isinya tetap hidup di latar,
+// hanya tidak terlihat. Lihat ipc 'modal-open' di registerIpc().
+let modalOpen = false;
 
 function layoutViews() {
   if (!mainWindow) return;
   const { width, height } = mainWindow.getContentBounds();
   for (const [accountId, view] of views) {
-    if (accountId === store.activeAccountId) {
+    if (accountId === store.activeAccountId && !modalOpen) {
       view.setBounds({ x: SIDEBAR_W, y: TOOLBAR_H, width: Math.max(0, width - SIDEBAR_W), height: Math.max(0, height - TOOLBAR_H) });
       view.setVisible(true);
     } else {
@@ -189,6 +194,8 @@ function visibleAccountOrder() {
 function attachShortcutHandler(webContents) {
   webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    // Jangan pindah akun di tengah modal terbuka (view sedang disembunyikan).
+    if (modalOpen) return;
     if (!(input.control || input.meta)) return;
     const n = parseInt(input.key, 10);
     if (Number.isInteger(n) && n >= 1 && n <= 9) {
@@ -348,6 +355,12 @@ function ensureActiveAccount() {
 
 function registerIpc() {
   ipcMain.handle('get-state', () => publicState());
+
+  // Sembunyikan / tampilkan lagi view akun aktif selama modal DOM terbuka.
+  ipcMain.handle('modal-open', (_e, { open }) => {
+    modalOpen = !!open;
+    layoutViews();
+  });
 
   ipcMain.handle('add-account', (_e, { serviceId, name }) => {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

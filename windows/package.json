@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "name": "multi-ai-akun",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable --config electron-builder-exe.yml"

@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld('api', {
   exportSync: () => ipcRenderer.invoke('export-sync'),
   importSync: () => ipcRenderer.invoke('import-sync'),
   nav: (action) => ipcRenderer.invoke('nav', { action }),
+  // Modal (tambah/ganti nama/hapus akun) dirender di DOM jendela utama,
+  // sementara WebContentsView akun aktif adalah view native yang selalu
+  // berada DI ATAS konten DOM — tanpa menyembunyikan view itu, modal
+  // terbuka tapi tidak terlihat / tidak bisa diklik. Main menyembunyikan
+  // view selama modal terbuka dan menampilkannya lagi saat modal ditutup.
+  modalOpen: (open) => ipcRenderer.invoke('modal-open', { open: !!open }),
   onState: (cb) => ipcRenderer.on('state-changed', (_e, state) => cb(state)),
   onNavState: (cb) => ipcRenderer.on('nav-state', (_e, nav) => cb(nav)),
 });

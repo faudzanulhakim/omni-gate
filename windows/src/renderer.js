@@ -266,6 +266,9 @@ const nameOk = document.getElementById('nameOk');
 let nameMode = null;
 
 function openNameModal(kind, account) {
+  // Sembunyikan dulu view akun aktif (native, selalu di atas DOM) supaya
+  // modal ini terlihat dan bisa diklik; dikembalikan di closeNameModal().
+  window.api.modalOpen(true);
   if (kind === 'add') {
     const serviceId = serviceSelect.value || 'muse';
     const service = state.services.find((s) => s.id === serviceId);
@@ -286,7 +289,7 @@ function openNameModal(kind, account) {
   nameInput.focus();
   nameInput.select();
 }
-function closeNameModal() { nameOverlay.classList.remove('show'); nameMode = null; }
+function closeNameModal() { nameOverlay.classList.remove('show'); nameMode = null; window.api.modalOpen(false); }
 
 nameOk.addEventListener('click', async () => {
   if (!nameMode) return;
@@ -307,27 +310,31 @@ const delOverlay = document.getElementById('delOverlay');
 const delText = document.getElementById('delText');
 let deleteTarget = null;
 function openDeleteModal(account) {
+  // Alasan yang sama seperti openNameModal: view aktif harus disembunyikan
+  // dulu supaya modal hapus terlihat dan bisa diklik.
+  window.api.modalOpen(true);
   deleteTarget = account;
   delText.textContent = 'Hapus "' + account.name + '"? Login dan data akun ini di aplikasi akan dihapus.';
   delOverlay.classList.add('show');
 }
-document.getElementById('delCancel').addEventListener('click', () => { delOverlay.classList.remove('show'); deleteTarget = null; });
+document.getElementById('delCancel').addEventListener('click', () => { delOverlay.classList.remove('show'); deleteTarget = null; window.api.modalOpen(false); });
 document.getElementById('delOk').addEventListener('click', async () => {
   if (deleteTarget) await window.api.deleteAccount(deleteTarget.id);
   delOverlay.classList.remove('show');
   deleteTarget = null;
+  window.api.modalOpen(false);
 });
 
 // Escape menutup dialog; klik backdrop (bukan modalnya) juga menutupnya.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; }
+  if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; window.api.modalOpen(false); }
 });
 for (const overlay of [nameOverlay, delOverlay]) {
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {
       overlay.classList.remove('show');
-      if (overlay === nameOverlay) nameMode = null;
-      else deleteTarget = null;
+      if (overlay === nameOverlay) { nameMode = null; window.api.modalOpen(false); }
+      else { deleteTarget = null; window.api.modalOpen(false); }
     }
   });
 }
