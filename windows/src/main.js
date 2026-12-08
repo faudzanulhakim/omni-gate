@@ -271,6 +271,17 @@ function attachShortcutHandler(webContents) {
   });
 }
 
+// Google sign-in (and some other identity providers) refuse embedded
+// browsers: the default Electron user agent literally contains "Electron",
+// so Google's sign-in flow bounces back to the email step after the
+// password submit instead of redirecting to the app callback (seen in the
+// debug log: zero blocked navigations, Google itself redirects to its own
+// identifier with the same OAuth state). Account views therefore identify
+// as plain Chrome on Windows — same Chromium version as this Electron
+// build, only without the Electron token — so login pages treat the view
+// like a normal browser.
+const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
+
 const wiredWebContents = new Set(); // ids of webContents that already have guards installed
 
 function wireWebContents(wc, account) {
@@ -281,6 +292,9 @@ function wireWebContents(wc, account) {
   const service = serviceForAccount(account);
   const ses = session.fromPartition(partitionFor(account));
   installTrackerBlocker(ses, partitionFor(account));
+  // Plain Chrome user agent — see CHROME_USER_AGENT above. Applies to
+  // account views and their login popups (both go through here).
+  wc.setUserAgent(CHROME_USER_AGENT);
 
   wc.setWindowOpenHandler(({ url }) => {
     // Tracker: deny silently, never forward to the default browser.
