@@ -42,6 +42,8 @@ const ICON = {
   back: svgIcon('<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>'),
   forward: svgIcon('<path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>'),
   reload: svgIcon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>'),
+  upload: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>'),
+  download: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'),
   home: svgIcon('<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.8V21h14V9.8"/>'),
   external: svgIcon('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/>'),
 };
@@ -51,9 +53,11 @@ function serviceOf(account) {
 }
 
 function applyTheme() {
+  // Tombol tema di footer sekarang ikon saja (tanpa teks), biar hemat tempat.
   document.body.classList.toggle('light', state.theme === 'light');
-  themeBtn.innerHTML = (state.theme === 'light' ? ICON.sun : ICON.moon) +
-    '<span>' + (state.theme === 'light' ? 'Tema terang' : 'Tema gelap') + '</span>';
+  themeBtn.innerHTML = state.theme === 'light' ? ICON.sun : ICON.moon;
+  themeBtn.title = state.theme === 'light' ? 'Tema terang — klik untuk tema gelap' : 'Tema gelap — klik untuk tema terang';
+  themeBtn.setAttribute('aria-label', themeBtn.title);
 }
 
 function renderSticker() {
@@ -366,7 +370,7 @@ function formatSummary(s) {
     ', Dihapus ' + s.servicesDeleted + '.';
 }
 
-exportSyncBtn.textContent = 'Export sync';
+exportSyncBtn.innerHTML = ICON.upload;
 exportSyncBtn.addEventListener('click', async () => {
   syncStatus.textContent = 'Mengekspor…';
   const res = await window.api.exportSync();
@@ -375,7 +379,7 @@ exportSyncBtn.addEventListener('click', async () => {
   else syncStatus.textContent = 'Gagal export: ' + (res && res.error ? res.error : 'tidak diketahui');
 });
 
-importSyncBtn.textContent = 'Import sync';
+importSyncBtn.innerHTML = ICON.download;
 importSyncBtn.addEventListener('click', async () => {
   syncStatus.textContent = 'Mengimpor…';
   const res = await window.api.importSync();

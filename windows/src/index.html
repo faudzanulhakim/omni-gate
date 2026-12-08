@@ -225,26 +225,21 @@
   #favBand .iconBtn:hover { color: #F4F1E8; background: rgba(244,241,232,0.12); }
   #favBand .iconBtn.danger:hover { color: #FF9D94; }
 
-  #footer { padding: 12px 16px; border-top: 2px solid var(--border); }
-  #syncRow { display: flex; gap: 8px; margin-bottom: 8px; }
-  .syncBtn {
-    flex: 1; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
-    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
+  /* Footer ringkas: export / import / tema jadi satu baris tombol ikon saja
+     (dulu tiga tombol teks lebar + disclaimer panjang — makan tempat daftar akun). */
+  #footer { padding: 10px 16px 12px; border-top: 2px solid var(--border); }
+  #footRow { display: flex; gap: 8px; }
+  .footBtn {
+    flex: 1; height: 36px; padding: 0; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+    display: flex; align-items: center; justify-content: center;
     transition: background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
-  .syncBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
-  .syncBtn:active { transform: translate(1px, 1px); box-shadow: none; }
-  #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
+  .footBtn:hover { background: var(--surface-alt); transform: translate(-1px, -1px); box-shadow: var(--shadow-hard-sm); }
+  .footBtn:active { transform: translate(1px, 1px); box-shadow: none; }
+  #syncStatus { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
   #syncStatus:empty { display: none; }
-  #themeBtn {
-    width: 100%; padding: 8px; border-radius: var(--radius-sm); cursor: pointer;
-    border: 1.5px solid var(--border); background: var(--bg); font-size: 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: background-color 120ms ease;
-  }
-  #themeBtn:hover { background: var(--surface-alt); }
-  #disclaimer { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  #disclaimer { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 8px; }
 
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   #toolbar {
@@ -336,13 +331,13 @@
     <button id="addBtn"></button>
     <div id="accountList"></div>
     <div id="footer">
-      <div id="syncRow">
-        <button id="exportSyncBtn" class="syncBtn" title="Export sinkronisasi ke file" aria-label="Export sync"></button>
-        <button id="importSyncBtn" class="syncBtn" title="Import sinkronisasi dari file" aria-label="Import sync"></button>
+      <div id="footRow">
+        <button id="exportSyncBtn" class="footBtn" title="Export sync" aria-label="Export sync"></button>
+        <button id="importSyncBtn" class="footBtn" title="Import sync" aria-label="Import sync"></button>
+        <button id="themeBtn" class="footBtn" title="Ganti tema" aria-label="Ganti tema"></button>
       </div>
       <p id="syncStatus" aria-live="polite"></p>
-      <button id="themeBtn"></button>
-      <p id="disclaimer">Aplikasi tidak resmi. Tidak berafiliasi dengan Meta, OpenAI, Google, Anthropic, Microsoft, xAI, DeepSeek, atau Perplexity.</p>
+      <p id="disclaimer">Aplikasi tidak resmi — tidak berafiliasi.</p>
     </div>
   </aside>
 
