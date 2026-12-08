@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/omni-gate-logo.png" alt="Omni Gate" width="200"></p>
+
 # Omni Gate
 
 Satu pintu akses untuk banyak akun AI. Satu aplikasi / web, banyak akun

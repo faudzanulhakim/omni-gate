@@ -570,6 +570,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     title: 'Omni Gate',
+    icon: path.join(__dirname, 'logo.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
