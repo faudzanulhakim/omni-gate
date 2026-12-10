@@ -3,6 +3,7 @@ package com.orion.multiaiakun
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -11,10 +12,12 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -33,6 +36,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -1220,6 +1224,20 @@ class MainActivity : Activity() {
             allowContentAccess = true
             cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         }
+        // Theme: make the page follow the app's theme, not the system night
+        // mode. The native UI reads the `dark` preference, but a WebView
+        // decides prefers-color-scheme from the system (or the site's own
+        // stored choice) — so toggling the app theme left muse.ai stuck
+        // dark even after recreate() built a fresh WebView. FORCE_DARK
+        // reports the app's theme as prefers-color-scheme, and the
+        // PREFER_WEB_THEME strategy lets a site with its own dark theme
+        // use that instead of algorithmic color inversion.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(wv.settings, if (dark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+            WebSettingsCompat.setForceDarkStrategy(wv.settings, WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING)
+        }
         val cm: CookieManager = if (multiProfile) {
             try {
                 ProfileStore.getInstance().getOrCreateProfile(profileName(acc)).cookieManager
@@ -1298,10 +1316,31 @@ class MainActivity : Activity() {
                 }
             }
         }
-        wv.setDownloadListener { url, _, _, _, _ ->
+        wv.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
+            // Download inside the app via DownloadManager: the system shows
+            // a progress notification, the file lands in the public Download
+            // folder, and nothing leaves the app. The old behaviour (plain
+            // ACTION_VIEW on the URL) silently did nothing for muse.ai file
+            // links — Android hands those to a browser/app that cannot
+            // download them, with no notification and no file.
+            val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (e: Exception) { /* ignore */ }
+                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                    setTitle(fileName)
+                    setDescription(fileName)
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(true)
+                }
+                val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                dm.enqueue(req)
+                Toast.makeText(this, t("download.started", "name" to fileName), Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                // Fall back to the old behaviour: open in the external browser.
+                Toast.makeText(this, t("download.failed"), Toast.LENGTH_SHORT).show()
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
+            }
         }
         return wv
     }
