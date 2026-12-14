@@ -340,6 +340,84 @@ class ProxyManager(private val context: Context) {
         }
     }
 
+    /**
+     * Instant connect via Cloudflare WARP: anonymous device registration
+     * (the same flow the open-source wgcf tool uses), no account, no
+     * download. Generates a keypair locally, registers the public key,
+     * saves the resulting WireGuard preset, and activates it. Exit
+     * country is Cloudflare's nearest point of presence, not chosen.
+     * Blocking; call off the UI thread. Returns the preset.
+     */
+    fun warpConnect(prefs: SharedPreferences): ProxyPreset {
+        val privateKey = X25519.generatePrivateKey()
+        val publicKey = X25519.publicKey(privateKey)
+        val b64 = { bytes: ByteArray ->
+            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }
+        val tos = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .format(java.util.Date())
+        val body = JSONObject().apply {
+            put("fcm_token", ""); put("install_id", ""); put("key", b64(publicKey))
+            put("locale", "en_US"); put("model", android.os.Build.MODEL ?: "Android")
+            put("tos", tos); put("serial_number", ""); put("os_version", "16.0.0")
+            put("key_type", "curve25519"); put("tunnel_type", "wireguard")
+        }.toString()
+        val conn = URL("https://api.cloudflareclient.com/v0a5641/reg")
+            .openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000
+        conn.readTimeout = 20000
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        conn.setRequestProperty("User-Agent", "1.1.1.1/6.38.9-5641 (Android 16.0.0)")
+        conn.setRequestProperty("CF-Client-Version", "a-6.38.9-5641")
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val responseText = (if (code == 200) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText() ?: ""
+        if (code != 200) throw IllegalStateException("Cloudflare registration failed (HTTP $code)")
+        val reg = JSONObject(responseText)
+        val config = reg.optJSONObject("config")
+            ?: throw IllegalStateException("Cloudflare response had no tunnel config")
+        val peer = config.optJSONArray("peers")?.optJSONObject(0)
+            ?: throw IllegalStateException("Cloudflare response had no tunnel config")
+        val addresses = config.optJSONObject("interface")?.optJSONObject("addresses")
+            ?: throw IllegalStateException("Cloudflare response had no tunnel config")
+        val v4 = addresses.optString("v4")
+        val v6 = addresses.optString("v6")
+        if (v4.isBlank()) throw IllegalStateException("Cloudflare response had no tunnel config")
+        val endpoint = peer.optJSONObject("endpoint")?.optString("host")
+            ?.ifBlank { "engage.cloudflareclient.com:2408" } ?: "engage.cloudflareclient.com:2408"
+        val configText = buildString {
+            append("[Interface]\n")
+            append("PrivateKey = ").append(b64(privateKey)).append('\n')
+            append("Address = ").append(v4).append("/32")
+            if (v6.isNotBlank()) append(", ").append(v6).append("/128")
+            append("\nDNS = 1.1.1.1, 1.0.0.1\nMTU = 1280\n\n[Peer]\n")
+            append("PublicKey = ").append(peer.optString("public_key")).append('\n')
+            append("AllowedIPs = 0.0.0.0/0, ::/0\n")
+            append("Endpoint = ").append(endpoint).append('\n')
+            append("PersistentKeepalive = 25\n")
+        }
+        // Replace any previous WARP preset instead of piling up registrations.
+        val existing = presets.firstOrNull {
+            it.type == "wireguard" && it.endpoint.contains("cloudflareclient.com")
+        }
+        val preset = ProxyPreset(
+            id = existing?.id ?: (System.currentTimeMillis().toString(36) +
+                (0..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")),
+            name = "Cloudflare WARP", type = "wireguard",
+            config = configText, endpoint = endpoint
+        )
+        val idx = presets.indexOfFirst { it.id == preset.id }
+        if (idx >= 0) presets[idx] = preset else presets.add(preset)
+        save(prefs)
+        setActive(preset.id)
+        save(prefs)
+        return preset
+    }
+
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }

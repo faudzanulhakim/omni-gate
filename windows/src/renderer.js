@@ -167,6 +167,21 @@ function applyStrings() {
   document.getElementById('proxyTest').textContent = t('proxy.test');
   document.getElementById('proxyFormCancel').textContent = t('proxy.cancel');
   document.getElementById('proxyFormSave').textContent = t('proxy.save');
+  document.getElementById('proxyWarpConnect').textContent = t('warp.connect');
+  document.getElementById('proxyWizardOpen').textContent = t('wizard.open');
+  document.getElementById('proxyWizardTitle').textContent = t('wizard.title');
+  document.getElementById('proxyWizardIntro').textContent = t('wizard.intro');
+  document.getElementById('proxyWizardStep1Title').textContent = t('wizard.step1Title');
+  document.getElementById('proxyWizardStep1Text').textContent = t('wizard.step1Text');
+  document.getElementById('proxyWizardSignup').textContent = t('wizard.step1Btn');
+  document.getElementById('proxyWizardStep2Title').textContent = t('wizard.step2Title');
+  document.getElementById('proxyWizardStep2Text').textContent = t('wizard.step2Text');
+  document.getElementById('proxyWizardDownloads').textContent = t('wizard.step2Btn');
+  document.getElementById('proxyWizardInApp').textContent = t('wizard.inAppBtn');
+  document.getElementById('proxyWizardStep3Title').textContent = t('wizard.step3Title');
+  document.getElementById('proxyWizardStep3Text').textContent = t('wizard.step3Text');
+  document.getElementById('proxyWizardImport').textContent = t('wizard.step3Btn');
+  document.getElementById('proxyWizardBack').textContent = t('wizard.back');
 }
 
 function renderSticker() {
@@ -394,6 +409,7 @@ document.getElementById('delOk').addEventListener('click', async () => {
 const proxyOverlay = document.getElementById('proxyOverlay');
 const proxyListView = document.getElementById('proxyListView');
 const proxyFormView = document.getElementById('proxyFormView');
+const proxyWizardView = document.getElementById('proxyWizardView');
 const proxyList = document.getElementById('proxyList');
 const proxyEmpty = document.getElementById('proxyEmpty');
 const proxyFormTitle = document.getElementById('proxyFormTitle');
@@ -488,8 +504,16 @@ function renderProxyList() {
 
 function showProxyList() {
   proxyFormView.hidden = true;
+  proxyWizardView.hidden = true;
   proxyListView.hidden = false;
   renderProxyList();
+}
+
+function showProxyWizard() {
+  proxyListView.hidden = true;
+  proxyFormView.hidden = true;
+  proxyWizardView.hidden = false;
+  document.getElementById('proxyWizardResult').textContent = '';
 }
 
 // WireGuard presets take a whole .conf instead of host/port fields.
@@ -512,6 +536,7 @@ function openProxyForm(preset) {
   proxyTestResult.textContent = '';
   syncProxyFormFields();
   proxyListView.hidden = true;
+  proxyWizardView.hidden = true;
   proxyFormView.hidden = false;
   proxyNameInput.focus();
 }
@@ -571,6 +596,93 @@ proxyBtn.innerHTML = ICON.globe;
 proxyBtn.addEventListener('click', openProxyModal);
 document.getElementById('proxyClose').addEventListener('click', closeProxyModal);
 document.getElementById('proxyAdd').addEventListener('click', () => openProxyForm(null));
+document.getElementById('proxyWarpConnect').addEventListener('click', async () => {
+  const result = document.getElementById('proxyWarpResult');
+  result.textContent = t('warp.connecting');
+  const res = await window.api.warpConnect();
+  if (!res || !res.ok) {
+    result.textContent = res && res.code === 'wireguard-failed'
+      ? proxyErrorText(res)
+      : t('warp.failed', { error: (res && res.error) || t('sync.unknownError') });
+    return;
+  }
+  proxyData = { activeId: res.activeId, presets: res.presets };
+  renderProxyList();
+  const preset = res.presets.find((p) => p.id === res.activeId);
+  const tested = preset
+    ? await window.api.testProxy({ name: preset.name, type: 'wireguard', config: preset.config })
+    : null;
+  result.textContent = tested && tested.ok
+    ? t('warp.done', { ip: tested.ip })
+    : t('warp.doneNoIp', { error: (tested && tested.error) || t('sync.unknownError') });
+});
+document.getElementById('proxyWizardOpen').addEventListener('click', showProxyWizard);
+document.getElementById('proxyWizardBack').addEventListener('click', showProxyList);
+document.getElementById('proxyWizardSignup').addEventListener('click', () => {
+  window.api.openExternal('https://protonvpn.com/free-vpn');
+});
+document.getElementById('proxyWizardDownloads').addEventListener('click', () => {
+  window.api.openExternal('https://account.protonvpn.com/downloads');
+});
+document.getElementById('proxyWizardInApp').addEventListener('click', async () => {
+  const result = document.getElementById('proxyWizardResult');
+  result.textContent = t('wizard.inAppWaiting');
+  const res = await window.api.protonSetupOpen();
+  if (!res || !res.ok) {
+    result.textContent = res && res.code === 'closed'
+      ? t('wizard.inAppClosed')
+      : proxyErrorText(res);
+    if (res && res.presets) proxyData = { activeId: res.activeId, presets: res.presets };
+    return;
+  }
+  proxyData = { activeId: res.activeId, presets: res.presets };
+  const preset = res.presets.find((p) => p.id === res.activeId);
+  result.textContent = t('wizard.connecting');
+  const tested = preset
+    ? await window.api.testProxy({ name: preset.name, type: 'wireguard', config: preset.config })
+    : null;
+  result.textContent = tested && tested.ok
+    ? t('wizard.done', { ip: tested.ip })
+    : t('wizard.doneNoIp', { error: (tested && tested.error) || t('sync.unknownError') });
+});
+const proxyWizardFileInput = document.getElementById('proxyWizardFile');
+document.getElementById('proxyWizardImport').addEventListener('click', () => proxyWizardFileInput.click());
+proxyWizardFileInput.addEventListener('change', () => {
+  const file = proxyWizardFileInput.files && proxyWizardFileInput.files[0];
+  proxyWizardFileInput.value = '';
+  if (!file) return;
+  const result = document.getElementById('proxyWizardResult');
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const config = String(reader.result || '');
+    const name = file.name.replace(/\.(conf|txt)$/i, '').slice(0, 60) || 'WireGuard';
+    result.textContent = t('wizard.connecting');
+    const saved = await window.api.saveProxyPreset({ name, type: 'wireguard', config });
+    if (!saved || !saved.ok) {
+      result.textContent = proxyErrorText(saved);
+      return;
+    }
+    proxyData = { activeId: saved.activeId, presets: saved.presets };
+    // Main normalizes the config text, so match trimmed, newest first.
+    const preset = [...saved.presets].reverse()
+      .find((p) => p.type === 'wireguard' && (p.config || '').trim() === config.trim());
+    if (!preset) {
+      result.textContent = proxyErrorText(null);
+      return;
+    }
+    const activated = await window.api.setActiveProxy(preset.id);
+    if (!activated || !activated.ok) {
+      result.textContent = proxyErrorText(activated);
+      return;
+    }
+    proxyData = { activeId: activated.activeId, presets: activated.presets };
+    const tested = await window.api.testProxy({ name, type: 'wireguard', config });
+    result.textContent = tested && tested.ok
+      ? t('wizard.done', { ip: tested.ip })
+      : t('wizard.doneNoIp', { error: (tested && tested.error) || t('sync.unknownError') });
+  };
+  reader.readAsText(file);
+});
 document.getElementById('proxyFormCancel').addEventListener('click', showProxyList);
 document.getElementById('proxyTest').addEventListener('click', async () => {
   proxyTestResult.textContent = t('proxy.testing');

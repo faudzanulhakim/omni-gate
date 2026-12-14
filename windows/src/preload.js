@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('api', {
   deleteProxyPreset: (id) => ipcRenderer.invoke('delete-proxy-preset', { id }),
   setActiveProxy: (id) => ipcRenderer.invoke('set-active-proxy', { id }),
   testProxy: (preset) => ipcRenderer.invoke('test-proxy', preset),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+  warpConnect: () => ipcRenderer.invoke('warp-connect'),
+  protonSetupOpen: () => ipcRenderer.invoke('proton-setup-open'),
   // Modals (add/rename/delete account) render in the main window DOM,
   // while the active account's WebContentsView is a native view that is always
   // ABOVE the DOM content — without hiding that view, an open modal

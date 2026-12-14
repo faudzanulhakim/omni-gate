@@ -1139,6 +1139,190 @@ function registerIpc() {
   // Global proxy settings (see the proxy section above). get-proxy returns
   // the full presets including credentials — only when the settings modal
   // opens, never in the broadcast state.
+  // Setup wizard links: only the two Proton pages the wizard names,
+  // opened in the system browser on an explicit button click.
+  ipcMain.handle('open-external', (_e, url) => {
+    const allowed = [
+      'https://protonvpn.com/free-vpn',
+      'https://account.protonvpn.com/downloads'
+    ];
+    if (allowed.includes(url)) shell.openExternal(url);
+    return { ok: allowed.includes(url) };
+  });
+
+  // Instant connect via Cloudflare WARP: anonymous device registration
+  // (the same flow the open-source wgcf tool uses), no account, no
+  // download. Generates a keypair locally, registers the public key,
+  // builds a WireGuard preset from the response, and activates it.
+  // Exit country is Cloudflare's nearest point of presence, not chosen.
+  ipcMain.handle('warp-connect', async () => {
+    try {
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('x25519');
+      const privJwk = privateKey.export({ format: 'jwk' });
+      const pubJwk = publicKey.export({ format: 'jwk' });
+      const b64 = (s) => Buffer.from(s, 'base64url').toString('base64');
+      const body = JSON.stringify({
+        fcm_token: '', install_id: '', key: b64(pubJwk.x), locale: 'en_US',
+        model: 'PC', tos: new Date().toISOString(), serial_number: '',
+        os_version: '16.0.0', key_type: 'curve25519', tunnel_type: 'wireguard',
+      });
+      const reg = await new Promise((resolve, reject) => {
+        const req = require('https').request({
+          host: 'api.cloudflareclient.com', path: '/v0a5641/reg', method: 'POST',
+          headers: {
+            'Content-Type': 'application/json; charset=UTF-8',
+            'User-Agent': '1.1.1.1/6.38.9-5641 (Android 16.0.0)',
+            'CF-Client-Version': 'a-6.38.9-5641',
+            'Content-Length': Buffer.byteLength(body),
+          },
+          timeout: 20000,
+        }, (res) => {
+          let data = '';
+          res.on('data', (c) => { data += c; });
+          res.on('end', () => {
+            if (res.statusCode !== 200) {
+              reject(new Error(`Cloudflare registration failed (HTTP ${res.statusCode})`));
+              return;
+            }
+            try { resolve(JSON.parse(data)); } catch (e) { reject(e); }
+          });
+        });
+        req.on('timeout', () => req.destroy(new Error('Cloudflare registration timed out')));
+        req.on('error', reject);
+        req.end(body);
+      });
+      const peer = reg && reg.config && reg.config.peers && reg.config.peers[0];
+      const addrs = reg && reg.config && reg.config.interface && reg.config.interface.addresses;
+      if (!peer || !addrs || !addrs.v4) throw new Error('Cloudflare response had no tunnel config');
+      const endpoint = (peer.endpoint && peer.endpoint.host) || 'engage.cloudflareclient.com:2408';
+      const config = [
+        '[Interface]',
+        `PrivateKey = ${b64(privJwk.d)}`,
+        `Address = ${addrs.v4}/32${addrs.v6 ? `, ${addrs.v6}/128` : ''}`,
+        'DNS = 1.1.1.1, 1.0.0.1',
+        'MTU = 1280',
+        '',
+        '[Peer]',
+        `PublicKey = ${peer.public_key}`,
+        'AllowedIPs = 0.0.0.0/0, ::/0',
+        `Endpoint = ${endpoint}`,
+        'PersistentKeepalive = 25',
+        '',
+      ].join('\n');
+      // Replace any previous WARP preset instead of piling up registrations.
+      const existing = store.proxy.presets.find(
+        (p) => p.type === 'wireguard' && (p.endpoint || '').includes('cloudflareclient.com')
+      );
+      const preset = {
+        id: existing ? existing.id
+          : Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        name: 'Cloudflare WARP', type: 'wireguard',
+        host: '', port: 0, username: '', password: '',
+        config, endpoint,
+      };
+      const idx = store.proxy.presets.findIndex((p) => p.id === preset.id);
+      if (idx >= 0) store.proxy.presets[idx] = preset;
+      else store.proxy.presets.push(preset);
+      const previousId = store.proxy.activeId;
+      store.proxy.activeId = preset.id;
+      saveStore();
+      try {
+        await applyProxyEverywhere();
+      } catch (e) {
+        store.proxy.activeId = previousId;
+        saveStore();
+        await applyProxyEverywhere();
+        sendState();
+        return {
+          ok: false, code: 'wireguard-failed',
+          error: e && e.message ? e.message : String(e),
+          activeId: store.proxy.activeId, presets: store.proxy.presets,
+        };
+      }
+      reloadAllViews();
+      sendState();
+      return { ok: true, activeId: store.proxy.activeId, presets: store.proxy.presets };
+    } catch (e) {
+      const raw = e && e.message ? e.message : String(e);
+      const friendly = /EPROTO|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket|TLS|SSL/i.test(raw)
+        ? 'could not reach Cloudflare (check your internet connection)'
+        : raw;
+      return { ok: false, code: 'warp-failed', error: friendly };
+    }
+  });
+
+  // In-app Proton setup: a dedicated window on its own session where the
+  // user registers/logs in and downloads a WireGuard .conf. The download
+  // is captured, turned into a preset, and activated automatically — no
+  // external browser, no file hunting. Resolves when a config is captured
+  // or the window is closed without one.
+  let protonSetupResolve = null;
+  ipcMain.handle('proton-setup-open', async () => {
+    if (protonSetupResolve) return { ok: false, code: 'already-open' };
+    const setupSession = session.fromPartition('persist:proton-setup');
+    const win = new BrowserWindow({
+      width: 980, height: 760,
+      parent: mainWindow || undefined,
+      title: 'Proton VPN — setup',
+      autoHideMenuBar: true,
+      webPreferences: { session: setupSession, contextIsolation: true, nodeIntegration: false },
+    });
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https:\/\//i.test(url)) win.loadURL(url);
+      return { action: 'deny' };
+    });
+    const result = await new Promise((resolve) => {
+      protonSetupResolve = resolve;
+      const onDownload = (_event, item) => {
+        const filename = item.getFilename() || 'proton.conf';
+        const tmpPath = path.join(app.getPath('temp'), `omni-gate-${Date.now()}-${filename}`);
+        item.setSavePath(tmpPath);
+        item.once('done', async (_e, state) => {
+          if (state !== 'completed') return;
+          let config = '';
+          try { config = fs.readFileSync(tmpPath, 'utf8'); } catch { /* unreadable */ }
+          try { fs.unlinkSync(tmpPath); } catch { /* already gone */ }
+          if (!wireguardConfigOk(config)) return; // not a config; keep waiting
+          const name = filename.replace(/\.(conf|txt)$/i, '').slice(0, 60) || 'Proton VPN';
+          const preset = {
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+            name, type: 'wireguard', host: '', port: 0, username: '', password: '',
+            config: config.trim(), endpoint: wireguardEndpoint(config),
+          };
+          store.proxy.presets.push(preset);
+          const previousId = store.proxy.activeId;
+          store.proxy.activeId = preset.id;
+          saveStore();
+          try {
+            await applyProxyEverywhere();
+            reloadAllViews();
+            sendState();
+            resolve({ ok: true, activeId: store.proxy.activeId, presets: store.proxy.presets });
+          } catch (e) {
+            store.proxy.activeId = previousId;
+            saveStore();
+            await applyProxyEverywhere();
+            sendState();
+            resolve({
+              ok: false, code: 'wireguard-failed',
+              error: e && e.message ? e.message : String(e),
+              activeId: store.proxy.activeId, presets: store.proxy.presets,
+            });
+          }
+          if (!win.isDestroyed()) win.close();
+        });
+      };
+      setupSession.on('will-download', onDownload);
+      win.once('closed', () => {
+        setupSession.removeListener('will-download', onDownload);
+        resolve({ ok: false, code: 'closed' });
+      });
+      win.loadURL('https://account.protonvpn.com/downloads');
+    });
+    protonSetupResolve = null;
+    return result;
+  });
+
   ipcMain.handle('get-proxy', () => ({
     activeId: store.proxy.activeId,
     presets: store.proxy.presets,

@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -136,6 +137,7 @@ class MainActivity : Activity() {
     private lateinit var proxyManager: ProxyManager
     private var pendingConfigInput: EditText? = null
     private var pendingNameInput: EditText? = null
+    private var pendingWizardImport: ((String, String) -> Unit)? = null
 
     private fun serviceOf(id: String): ServiceDef {
         if (id.startsWith("custom-")) {
@@ -323,6 +325,13 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK && uri != null) {
                 try {
                     val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                    val wizardCallback = pendingWizardImport
+                    pendingWizardImport = null
+                    if (wizardCallback != null) {
+                        val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+                        wizardCallback(fileName, text)
+                        return
+                    }
                     pendingConfigInput?.setText(text)
                     val nameInput = pendingNameInput
                     if (nameInput != null && nameInput.text.toString().isBlank()) {
@@ -1207,12 +1216,277 @@ class MainActivity : Activity() {
                     setPadding(0, dp(2), 0, dp(10))
                 })
             }
-            val addBtn = smallButton(t("proxy.add"), primary = true)
+            val warpResult = label("", 13f, cMuted).apply { setPadding(0, 0, 0, dp(8)) }
+            val warpBtn = smallButton(t("warp.connect"), primary = true)
+            warpBtn.setOnClickListener {
+                warpResult.text = t("warp.connecting")
+                Thread {
+                    val text = try {
+                        val preset = proxyManager.warpConnect(prefs)
+                        try {
+                            t("warp.done", "ip" to proxyManager.testPreset(preset))
+                        } catch (e: Exception) {
+                            t("warp.doneNoIp", "error" to (e.message ?: ""))
+                        }
+                    } catch (e: Exception) {
+                        t("warp.failed", "error" to (e.message ?: ""))
+                    }
+                    runOnUiThread {
+                        warpResult.text = text
+                        reloadWebViews()
+                        buildHome()
+                        render(null)
+                        // render() rebuilt the container; re-show the result on top.
+                        container.addView(label(text, 13f, cMuted).apply {
+                            setPadding(0, 0, 0, dp(8))
+                        }, 0)
+                    }
+                }.start()
+            }
+            container.addView(warpBtn, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, dp(8))
+            })
+            container.addView(warpResult)
+            val wizardBtn = smallButton(t("wizard.open"))
+            wizardBtn.setOnClickListener { showProxyWizardDialog { render(null) } }
+            container.addView(wizardBtn, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, dp(8))
+            })
+            val addBtn = smallButton(t("proxy.add"))
             addBtn.setOnClickListener { showProxyFormDialog(null) { render(null) } }
             container.addView(addBtn, LinearLayout.LayoutParams(-1, -2))
         }
         render(null)
         dialog.show()
+    }
+
+    /**
+     * One-time free-VPN setup wizard: Proton account -> download .conf ->
+     * import here, which saves the preset, activates it, and verifies the
+     * exit IP. After this, connecting is one tap on the preset.
+     */
+    private fun showProxyWizardDialog(onDone: () -> Unit) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val resultLabel = label("", 13f, cMuted).apply { setPadding(0, dp(10), 0, 0) }
+
+        fun step(title: String, text: String, btnText: String, primary: Boolean, action: () -> Unit) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rectBg(cPanel, 10, cLine, 1)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            box.addView(label(title, 14f, cText, true))
+            box.addView(label(text, 13f, cMuted).apply { setPadding(0, dp(2), 0, dp(8)) })
+            val btn = smallButton(btnText, primary = primary)
+            btn.setOnClickListener { action() }
+            box.addView(btn, LinearLayout.LayoutParams(-1, -2))
+            container.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, dp(8))
+            })
+        }
+        fun openUrl(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, t("proxy.noFilePicker"), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        container.addView(label(t("wizard.intro"), 13f, cMuted).apply {
+            setPadding(0, 0, 0, dp(10))
+        })
+        step(t("wizard.step1Title"), t("wizard.step1Text"), t("wizard.step1Btn"), false) {
+            openUrl("https://protonvpn.com/free-vpn")
+        }
+        step(t("wizard.step2Title"), t("wizard.step2Text"), t("wizard.inAppBtn"), true) {
+            showProtonInAppDialog { text ->
+                resultLabel.text = text
+                onDone()
+            }
+        }
+        val externalBtn = smallButton(t("wizard.step2Btn"))
+        externalBtn.setOnClickListener { openUrl("https://account.protonvpn.com/downloads") }
+        container.addView(externalBtn, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, 0, 0, dp(8))
+        })
+        step(t("wizard.step3Title"), t("wizard.step3Text"), t("wizard.step3Btn"), true) {
+            pendingWizardImport = { fileName, configText ->
+                val config = configText.trim()
+                if (!wireguardConfigOk(config)) {
+                    resultLabel.text = t("proxy.invalidConfig")
+                } else {
+                    resultLabel.text = t("wizard.connecting")
+                    val preset = ProxyPreset(
+                        id = System.currentTimeMillis().toString(36) +
+                            (0..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString(""),
+                        name = fileName.removeSuffix(".conf").removeSuffix(".txt").take(60)
+                            .ifBlank { "WireGuard" },
+                        type = "wireguard", config = config,
+                        endpoint = wireguardEndpoint(config)
+                    )
+                    proxyManager.presets.add(preset)
+                    proxyManager.save(prefs)
+                    Thread {
+                        var text: String
+                        try {
+                            proxyManager.setActive(preset.id)
+                            proxyManager.save(prefs)
+                            text = try {
+                                t("wizard.done", "ip" to proxyManager.testPreset(preset))
+                            } catch (e: Exception) {
+                                t("wizard.doneNoIp", "error" to (e.message ?: ""))
+                            }
+                        } catch (e: Exception) {
+                            proxyManager.save(prefs)
+                            text = t("proxy.wireguardFailed", "error" to (e.message ?: ""))
+                        }
+                        runOnUiThread {
+                            resultLabel.text = text
+                            reloadWebViews()
+                            buildHome()
+                            onDone()
+                        }
+                    }.start()
+                }
+            }
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            try {
+                startActivityForResult(intent, REQ_IMPORT_WG_CONFIG)
+            } catch (e: ActivityNotFoundException) {
+                pendingWizardImport = null
+                Toast.makeText(this, t("proxy.noFilePicker"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        container.addView(resultLabel)
+
+        val scroll = ScrollView(this).apply { addView(container) }
+        AlertDialog.Builder(this)
+            .setTitle(t("wizard.title"))
+            .setView(scroll)
+            .setNegativeButton(t("wizard.back"), null)
+            .show()
+    }
+
+    /**
+     * In-app Proton setup: Proton's pages in a WebView dialog; the .conf
+     * download (blob or http) is captured, saved as a preset, activated,
+     * and verified — no external browser, no file hunting.
+     */
+    private fun showProtonInAppDialog(onResult: (String) -> Unit) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        container.addView(label(t("wizard.inAppWaiting"), 13f, cMuted).apply {
+            setPadding(0, 0, 0, dp(8))
+        })
+        val webView = WebView(this)
+        container.addView(webView, LinearLayout.LayoutParams(-1, dp(520)))
+
+        var finished = false
+        lateinit var dialog: AlertDialog
+        fun handleConfig(fileName: String, configText: String) {
+            if (finished) return
+            val config = configText.trim()
+            if (!wireguardConfigOk(config)) return // not a config; keep waiting
+            finished = true
+            val preset = ProxyPreset(
+                id = System.currentTimeMillis().toString(36) +
+                    (0..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString(""),
+                name = fileName.removeSuffix(".conf").removeSuffix(".txt").take(60)
+                    .ifBlank { "Proton VPN" },
+                type = "wireguard", config = config,
+                endpoint = wireguardEndpoint(config)
+            )
+            proxyManager.presets.add(preset)
+            proxyManager.save(prefs)
+            Thread {
+                val text = try {
+                    proxyManager.setActive(preset.id)
+                    proxyManager.save(prefs)
+                    try {
+                        t("wizard.done", "ip" to proxyManager.testPreset(preset))
+                    } catch (e: Exception) {
+                        t("wizard.doneNoIp", "error" to (e.message ?: ""))
+                    }
+                } catch (e: Exception) {
+                    proxyManager.save(prefs)
+                    t("proxy.wireguardFailed", "error" to (e.message ?: ""))
+                }
+                runOnUiThread {
+                    reloadWebViews()
+                    buildHome()
+                    dialog.dismiss()
+                    onResult(text)
+                }
+            }.start()
+        }
+
+        val bridge = object {
+            @JavascriptInterface
+            fun onConfigDownloaded(name: String, text: String) {
+                runOnUiThread { handleConfig(name, text) }
+            }
+        }
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        webView.addJavascriptInterface(bridge, "OmniGateBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                // Capture blob/data .conf downloads Proton generates in-page.
+                view?.evaluateJavascript(
+                    """
+                    (function() {
+                      if (window.__omniGateHook) return;
+                      window.__omniGateHook = true;
+                      document.addEventListener('click', function(e) {
+                        var a = e.target.closest ? e.target.closest('a[download]') : null;
+                        if (!a || !a.href) return;
+                        if (a.href.indexOf('blob:') === 0 || a.href.indexOf('data:') === 0) {
+                          e.preventDefault();
+                          fetch(a.href).then(function(r) { return r.text(); })
+                            .then(function(t) {
+                              OmniGateBridge.onConfigDownloaded(a.download || 'proton.conf', t);
+                            });
+                        }
+                      }, true);
+                    })();
+                    """.trimIndent(), null
+                )
+            }
+        }
+        webView.setDownloadListener { url, _, contentDisposition, _, _ ->
+            val fileName = URLUtil.guessFileName(url, contentDisposition, null)
+            Thread {
+                try {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    val cookies = CookieManager.getInstance().getCookie(url)
+                    if (!cookies.isNullOrBlank()) conn.setRequestProperty("Cookie", cookies)
+                    val text = conn.inputStream.bufferedReader().readText()
+                    runOnUiThread { handleConfig(fileName, text) }
+                } catch (e: Exception) { /* not capturable; user can import manually */ }
+            }.start()
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle(t("wizard.title"))
+            .setView(container)
+            .setNegativeButton(t("wizard.back")) { _, _ ->
+                if (!finished) onResult(t("wizard.inAppClosed"))
+            }
+            .setOnDismissListener {
+                try { webView.destroy() } catch (e: Exception) { /* gone */ }
+            }
+            .create()
+        dialog.show()
+        webView.loadUrl("https://account.protonvpn.com/downloads")
     }
 
     private fun showProxyFormDialog(existing: ProxyPreset?, onSaved: () -> Unit) {

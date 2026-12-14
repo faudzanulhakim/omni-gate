@@ -353,6 +353,16 @@
     font-size: 12px; line-height: 1.5;
   }
   #proxyListError { font-size: 12px; color: var(--danger, #c0392b); line-height: 1.5; margin: 0 0 12px; }
+  #proxyWizardIntro { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 12px; }
+  .wizardStep {
+    border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+    padding: 10px 12px; margin-bottom: 8px;
+  }
+  .wizardStep p { font-size: 13px; line-height: 1.6; margin: 0 0 6px; }
+  .wizardStep p:last-child { margin-bottom: 0; }
+  #proxyWizardResult { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  #proxyWarpResult { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0 0 8px; }
+  #proxyWarpResult:empty { display: none; }
   .fieldRow { display: flex; gap: 8px; }
   .fieldRow > div { flex: 1; min-width: 0; }
   .fieldRow > div.narrow { flex: 0 0 110px; }
@@ -454,9 +464,37 @@
         <div id="proxyList"></div>
         <p id="proxyEmpty" hidden></p>
         <p id="proxyListError" hidden aria-live="polite"></p>
+        <button class="btn primary" id="proxyWarpConnect" style="width:100%;margin-bottom:8px">Connect instan (Cloudflare WARP)</button>
+        <p id="proxyWarpResult" aria-live="polite"></p>
+        <button class="btn" id="proxyWizardOpen" style="width:100%;margin-bottom:8px">Setup VPN gratis (Proton)</button>
         <div class="rowSpread">
           <button class="btn" id="proxyAdd">Tambah proxy</button>
           <button class="btn primary" id="proxyClose">Tutup</button>
+        </div>
+      </div>
+      <div id="proxyWizardView" hidden>
+        <h2 id="proxyWizardTitle">Setup VPN gratis</h2>
+        <p id="proxyWizardIntro"></p>
+        <div class="wizardStep">
+          <p><strong id="proxyWizardStep1Title"></strong></p>
+          <p id="proxyWizardStep1Text"></p>
+          <button class="btn" id="proxyWizardSignup" type="button"></button>
+        </div>
+        <div class="wizardStep">
+          <p><strong id="proxyWizardStep2Title"></strong></p>
+          <p id="proxyWizardStep2Text"></p>
+          <button class="btn primary" id="proxyWizardInApp" type="button" style="width:100%;margin-bottom:8px"></button>
+          <button class="btn" id="proxyWizardDownloads" type="button"></button>
+        </div>
+        <div class="wizardStep">
+          <p><strong id="proxyWizardStep3Title"></strong></p>
+          <p id="proxyWizardStep3Text"></p>
+          <button class="btn primary" id="proxyWizardImport" type="button"></button>
+          <input id="proxyWizardFile" type="file" accept=".conf,.txt" hidden>
+          <p id="proxyWizardResult" aria-live="polite"></p>
+        </div>
+        <div class="rowSpread">
+          <button class="btn" id="proxyWizardBack"></button>
         </div>
       </div>
       <div id="proxyFormView" hidden>
