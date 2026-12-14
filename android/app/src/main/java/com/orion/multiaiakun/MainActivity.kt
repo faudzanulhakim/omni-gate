@@ -23,6 +23,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.text.InputType
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -30,6 +33,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
@@ -78,6 +82,7 @@ class MainActivity : Activity() {
         private const val REQ_FILE_CHOOSER = 1001
         private const val REQ_EXPORT_SYNC = 1002
         private const val REQ_IMPORT_SYNC = 1003
+        private const val REQ_IMPORT_WG_CONFIG = 1004
         private const val MAX_SYNC_FILE_BYTES = 1024 * 1024 // 1 MB, SYNC.md §7
         val SERVICES: List<ServiceDef> = listOf(
             ServiceDef(
@@ -126,6 +131,11 @@ class MainActivity : Activity() {
     private var currentAccount: Account? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var multiProfile: Boolean = false
+
+    // Global proxy (one for all accounts) — see Proxy.kt.
+    private lateinit var proxyManager: ProxyManager
+    private var pendingConfigInput: EditText? = null
+    private var pendingNameInput: EditText? = null
 
     private fun serviceOf(id: String): ServiceDef {
         if (id.startsWith("custom-")) {
@@ -196,6 +206,30 @@ class MainActivity : Activity() {
         applyPalette()
         loadAccounts()
         loadCustomServices()
+        // Apply the active proxy preset before any account page loads.
+        // Engine start blocks, so it runs on a background thread; if it
+        // fails, fall back to direct and say so (never fake a tunnel).
+        proxyManager = ProxyManager(this)
+        proxyManager.load(prefs)
+        if (proxyManager.activePreset() != null) {
+            Thread {
+                try {
+                    proxyManager.applyActive()
+                    runOnUiThread { webStack.forEach { it.reload() } }
+                } catch (e: Exception) {
+                    proxyManager.setActive(null)
+                    proxyManager.save(prefs)
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            t("proxy.applyFailed", "error" to (e.message ?: "")),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        buildHome()
+                    }
+                }
+            }.start()
+        }
         multiProfile = try {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         } catch (e: Exception) {
@@ -284,6 +318,23 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQ_IMPORT_WG_CONFIG) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                try {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                    pendingConfigInput?.setText(text)
+                    val nameInput = pendingNameInput
+                    if (nameInput != null && nameInput.text.toString().isBlank()) {
+                        val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+                        nameInput.setText(fileName.removeSuffix(".conf").removeSuffix(".txt").take(60))
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(this, t("proxy.readFailed"), Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
         if (requestCode == REQ_FILE_CHOOSER) {
             val cb = fileChooserCallback
             fileChooserCallback = null
@@ -302,6 +353,11 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Kill the WireGuard engine / relay with the activity. Theme and
+        // locale toggles recreate() the activity, so the engine restarts
+        // in onCreate via applyActive() — a brief tunnel drop, same as
+        // the WebView reload recreate already causes.
+        if (::proxyManager.isInitialized) proxyManager.shutdown()
         destroyWebViews()
         super.onDestroy()
     }
@@ -801,6 +857,21 @@ class MainActivity : Activity() {
         syncRow.addView(importBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
         homeContainer.addView(syncRow)
 
+        // Proxy row: one proxy for all accounts; button shows the active
+        // preset (accent when a proxy is on, plain when direct).
+        val proxyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        val activeProxy = proxyManager.activePreset()
+        val proxyBtn = smallButton(
+            t("proxy.button", "name" to (activeProxy?.name ?: t("proxy.directName"))),
+            primary = activeProxy != null
+        )
+        proxyBtn.setOnClickListener { showProxyDialog() }
+        proxyRow.addView(proxyBtn, LinearLayout.LayoutParams(-1, -2))
+        homeContainer.addView(proxyRow)
+
         // Control Deck v2: stat ledger, service strip, favorites band,
         // prominent add-account button. (No filter chips: the app is
         // Muse-only, so there is nothing to filter.)
@@ -1036,6 +1107,314 @@ class MainActivity : Activity() {
             }
             .setNegativeButton(t("common.cancel"), null)
             .show()
+    }
+
+    // ---------------- global proxy (one for all accounts) ----------------
+
+    private fun reloadWebViews() {
+        webStack.forEach { try { it.reload() } catch (e: Exception) { /* gone */ } }
+    }
+
+    /**
+     * Activate a preset (null = direct) on a background thread; engine
+     * start blocks. On failure ProxyManager reverts to the previous
+     * route and onDone receives the error message.
+     */
+    private fun activateProxy(id: String?, onDone: (String?) -> Unit) {
+        Thread {
+            var error: String? = null
+            try {
+                proxyManager.setActive(id)
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+            proxyManager.save(prefs)
+            runOnUiThread {
+                reloadWebViews()
+                buildHome()
+                onDone(error)
+            }
+        }.start()
+    }
+
+    private fun showProxyDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val scroll = ScrollView(this).apply { addView(container) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(t("proxy.title"))
+            .setView(scroll)
+            .setNegativeButton(t("proxy.close"), null)
+            .create()
+
+        fun render(error: String?) {
+            container.removeAllViews()
+            container.addView(label(t("proxy.sub"), 13f, cMuted).apply {
+                setPadding(0, 0, 0, dp(10))
+            })
+            if (error != null) {
+                container.addView(label(error, 13f, cDanger).apply {
+                    setPadding(0, 0, 0, dp(10))
+                })
+            }
+            fun row(name: String, sub: String, active: Boolean, preset: ProxyPreset?) {
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = if (active) rectBg(cSurfaceAlt, 10, cAccent, 2)
+                        else rectBg(cPanel, 10, cLine, 1)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    isClickable = true
+                    setOnClickListener {
+                        activateProxy(preset?.id) { err -> render(err) }
+                    }
+                }
+                val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                meta.addView(label(name, 15f, cText, true))
+                meta.addView(mono(sub, 11f, cMuted))
+                item.addView(meta, LinearLayout.LayoutParams(0, -2, 1f))
+                if (preset != null) {
+                    val editBtn = smallButton(t("proxy.edit"))
+                    editBtn.setOnClickListener { showProxyFormDialog(preset) { render(null) } }
+                    item.addView(editBtn)
+                    val delBtn = smallButton(t("delete.ok"))
+                    delBtn.setOnClickListener {
+                        val wasActive = proxyManager.activeId == preset.id
+                        proxyManager.presets.removeAll { it.id == preset.id }
+                        if (wasActive) {
+                            activateProxy(null) { err -> render(err) }
+                        } else {
+                            proxyManager.save(prefs)
+                            render(null)
+                        }
+                    }
+                    item.addView(delBtn.apply {
+                        (layoutParams as? LinearLayout.LayoutParams)?.setMargins(dp(6), 0, 0, 0)
+                    })
+                }
+                container.addView(item, LinearLayout.LayoutParams(-1, -2).apply {
+                    setMargins(0, 0, 0, dp(8))
+                })
+            }
+            row(t("proxy.direct"), t("proxy.directSub"), proxyManager.activeId == null, null)
+            for (preset in proxyManager.presets) {
+                row(preset.name, preset.subLabel(), preset.id == proxyManager.activeId, preset)
+            }
+            if (proxyManager.presets.isEmpty()) {
+                container.addView(label(t("proxy.empty"), 13f, cMuted).apply {
+                    setPadding(0, dp(2), 0, dp(10))
+                })
+            }
+            val addBtn = smallButton(t("proxy.add"), primary = true)
+            addBtn.setOnClickListener { showProxyFormDialog(null) { render(null) } }
+            container.addView(addBtn, LinearLayout.LayoutParams(-1, -2))
+        }
+        render(null)
+        dialog.show()
+    }
+
+    private fun showProxyFormDialog(existing: ProxyPreset?, onSaved: () -> Unit) {
+        val types = listOf("socks5", "http", "https", "wireguard")
+        val typeLabels = listOf("SOCKS5", "HTTP", "HTTPS", "WireGuard")
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        fun fieldLabel(text: String): TextView = label(text, 12f, cMuted, true).apply {
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        fun textField(value: String, hint: String = "", inputType: Int = InputType.TYPE_CLASS_TEXT): EditText =
+            EditText(this).apply {
+                setText(value)
+                this.hint = hint
+                this.inputType = inputType
+                textSize = 14f
+                setTextColor(cText)
+                background = rectBg(cPanel, 8, cLine, 1)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+            }
+
+        form.addView(fieldLabel(t("proxy.name")))
+        val nameInput = textField(existing?.name ?: "", t("proxy.namePlaceholder"))
+        form.addView(nameInput)
+        form.addView(fieldLabel(t("proxy.type")))
+        val typeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, typeLabels)
+            setSelection(types.indexOf(existing?.type ?: "socks5").coerceAtLeast(0))
+            background = rectBg(cPanel, 8, cLine, 1)
+        }
+        form.addView(typeSpinner)
+
+        val endpointFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        endpointFields.addView(fieldLabel(t("proxy.host")))
+        val hostInput = textField(existing?.host ?: "", "proxy.example.com")
+        endpointFields.addView(hostInput)
+        endpointFields.addView(fieldLabel(t("proxy.port")))
+        val portInput = textField(
+            if (existing != null && existing.port > 0) existing.port.toString() else "",
+            "", InputType.TYPE_CLASS_NUMBER
+        )
+        endpointFields.addView(portInput)
+        endpointFields.addView(fieldLabel(t("proxy.username")))
+        val userInput = textField(existing?.username ?: "")
+        endpointFields.addView(userInput)
+        endpointFields.addView(fieldLabel(t("proxy.password")))
+        val passInput = textField(
+            existing?.password ?: "", "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        endpointFields.addView(passInput)
+        form.addView(endpointFields)
+
+        val wgFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wgFields.addView(fieldLabel(t("proxy.config")))
+        val configInput = textField(
+            existing?.config ?: "", t("proxy.configPlaceholder"),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        ).apply {
+            minLines = 6
+            maxLines = 10
+            gravity = Gravity.TOP
+            typeface = Typeface.MONOSPACE
+            textSize = 12f
+        }
+        wgFields.addView(configInput)
+        val importBtn = smallButton(t("proxy.importConfig"))
+        importBtn.setOnClickListener {
+            pendingConfigInput = configInput
+            pendingNameInput = nameInput
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            try {
+                startActivityForResult(intent, REQ_IMPORT_WG_CONFIG)
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, t("proxy.noFilePicker"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        wgFields.addView(importBtn, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(8), 0, 0)
+        })
+        form.addView(wgFields)
+
+        fun syncFields() {
+            val wg = types[typeSpinner.selectedItemPosition] == "wireguard"
+            wgFields.visibility = if (wg) View.VISIBLE else View.GONE
+            endpointFields.visibility = if (wg) View.GONE else View.VISIBLE
+        }
+        typeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = syncFields()
+            override fun onNothingSelected(parent: AdapterView<*>?) = syncFields()
+        }
+        syncFields()
+
+        val resultLabel = label("", 13f, cMuted).apply { setPadding(0, dp(10), 0, 0) }
+        form.addView(resultLabel)
+
+        fun formPreset(): Pair<ProxyPreset?, String?> {
+            val type = types[typeSpinner.selectedItemPosition]
+            val id = existing?.id ?: (System.currentTimeMillis().toString(36) +
+                (0..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString(""))
+            if (type == "wireguard") {
+                val config = configInput.text.toString().trim()
+                if (!wireguardConfigOk(config)) return null to t("proxy.invalidConfig")
+                return ProxyPreset(
+                    id = id,
+                    name = nameInput.text.toString().trim().take(60).ifBlank { "WireGuard" },
+                    type = type, config = config, endpoint = wireguardEndpoint(config)
+                ) to null
+            }
+            var host = hostInput.text.toString().trim()
+            host = host.replace(Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE), "")
+                .substringBefore('/').trim()
+            if (host.contains('@')) host = host.substringAfterLast('@')
+            var port = portInput.text.toString().trim().toIntOrNull()
+            val hostPort = Regex("^(.+):(\\d{1,5})$").find(host)
+            if (hostPort != null && !hostPort.groupValues[1].contains(':') && port == null) {
+                host = hostPort.groupValues[1]
+                port = hostPort.groupValues[2].toIntOrNull()
+            }
+            if (host.isBlank()) return null to t("proxy.invalidHost")
+            if (port == null || port !in 1..65535) return null to t("proxy.invalidPort")
+            return ProxyPreset(
+                id = id,
+                name = nameInput.text.toString().trim().take(60).ifBlank { host },
+                type = type, host = host, port = port,
+                username = userInput.text.toString(),
+                password = passInput.text.toString()
+            ) to null
+        }
+
+        val scroll = ScrollView(this).apply { addView(form) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(t(if (existing == null) "proxy.formAddTitle" else "proxy.formEditTitle"))
+            .setView(scroll)
+            .setNegativeButton(t("common.cancel"), null)
+            .setNeutralButton(t("proxy.test"), null)
+            .setPositiveButton(t("proxy.save"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val (preset, error) = formPreset()
+                if (preset == null) {
+                    resultLabel.text = error ?: ""
+                    return@setOnClickListener
+                }
+                resultLabel.text = t("proxy.testing")
+                Thread {
+                    val text = try {
+                        t("proxy.testOk", "ip" to proxyManager.testPreset(preset))
+                    } catch (e: Exception) {
+                        if (preset.type == "wireguard")
+                            t("proxy.wireguardFailed", "error" to (e.message ?: ""))
+                        else
+                            t("proxy.testFail", "error" to (e.message ?: ""))
+                    }
+                    runOnUiThread { resultLabel.text = text }
+                }.start()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val (preset, error) = formPreset()
+                if (preset == null) {
+                    resultLabel.text = error ?: ""
+                    return@setOnClickListener
+                }
+                val idx = proxyManager.presets.indexOfFirst { it.id == preset.id }
+                if (idx >= 0) proxyManager.presets[idx] = preset else proxyManager.presets.add(preset)
+                proxyManager.save(prefs)
+                if (proxyManager.activeId == preset.id) {
+                    // Editing the active preset: re-apply live; on failure
+                    // fall back to direct instead of a dead route.
+                    Thread {
+                        var err: String? = null
+                        try {
+                            proxyManager.applyActive()
+                        } catch (e: Exception) {
+                            err = e.message ?: e.toString()
+                            proxyManager.setActive(null)
+                            proxyManager.save(prefs)
+                        }
+                        runOnUiThread {
+                            reloadWebViews()
+                            buildHome()
+                            if (err != null) {
+                                resultLabel.text = t("proxy.wireguardFailed", "error" to err)
+                            } else {
+                                dialog.dismiss()
+                                onSaved()
+                            }
+                        }
+                    }.start()
+                } else {
+                    dialog.dismiss()
+                    onSaved()
+                }
+            }
+        }
+        dialog.show()
     }
 
     // ---------------- browsing screen ----------------

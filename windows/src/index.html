@@ -319,6 +319,47 @@
   .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); font-weight: 700; }
   .btn.danger:hover { background: var(--danger); }
 
+  /* Proxy settings: footer button lights up while a preset is active;
+     the modal lists saved presets (one active) plus an add/edit form. */
+  .footBtn.active { background: var(--accent); color: var(--accent-ink); }
+  #proxyOverlay .modal { width: 400px; max-width: calc(100vw - 32px); }
+  .proxyItem {
+    display: flex; align-items: center; gap: 8px; padding: 8px;
+    border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+    margin-bottom: 8px; cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .proxyItem:hover { background: var(--surface-alt); }
+  .proxyItem.active { background: var(--surface-alt); outline: 3px solid var(--accent); outline-offset: -3px; }
+  .proxyItem .pmeta { flex: 1; min-width: 0; }
+  .proxyItem .pname { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proxyItem .phost {
+    font-size: 12px; color: var(--muted); font-family: var(--font-mono);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .proxyItem .iconBtn { opacity: 1; }
+  #proxyEmpty { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 12px; }
+  #proxyFormView label {
+    display: block; font-size: 12px; font-weight: 600;
+    color: var(--muted); margin-bottom: 4px;
+  }
+  #proxyFormView input, #proxyFormView select, #proxyFormView textarea {
+    width: 100%; padding: 10px; border-radius: var(--radius-sm); font-size: 14px;
+    border: 2px solid var(--border); background: var(--bg); color: var(--text);
+    margin-bottom: 12px;
+  }
+  #proxyConfig {
+    height: 150px; resize: vertical; font-family: var(--font-mono);
+    font-size: 12px; line-height: 1.5;
+  }
+  #proxyListError { font-size: 12px; color: var(--danger, #c0392b); line-height: 1.5; margin: 0 0 12px; }
+  .fieldRow { display: flex; gap: 8px; }
+  .fieldRow > div { flex: 1; min-width: 0; }
+  .fieldRow > div.narrow { flex: 0 0 110px; }
+  #proxyTestResult { font-size: 12px; color: var(--muted); min-height: 16px; margin-bottom: 8px; line-height: 1.5; }
+  .rowSpread { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rowEnd { display: flex; gap: 8px; }
+
   @media (prefers-reduced-motion: reduce) {
     * { transition: none; animation: none; }
   }
@@ -338,6 +379,7 @@
       <div id="footRow">
         <button id="exportSyncBtn" class="footBtn" title="Export sync" aria-label="Export sync"></button>
         <button id="importSyncBtn" class="footBtn" title="Import sync" aria-label="Import sync"></button>
+        <button id="proxyBtn" class="footBtn" title="Pengaturan proxy" aria-label="Pengaturan proxy"></button>
         <button id="themeBtn" class="footBtn" title="Ganti tema" aria-label="Ganti tema"></button>
         <button id="langBtn" class="footBtn" title="Bahasa: Indonesia — klik untuk beralih ke English" aria-label="Bahasa: Indonesia. Klik untuk beralih ke English.">ID</button>
       </div>
@@ -400,6 +442,70 @@
       <div class="row">
         <button class="btn" id="delCancel">Batal</button>
         <button class="btn danger" id="delOk">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="proxyOverlay">
+    <div class="modal">
+      <h2 id="proxyTitle">Proxy (semua akun)</h2>
+      <p id="proxySub"></p>
+      <div id="proxyListView">
+        <div id="proxyList"></div>
+        <p id="proxyEmpty" hidden></p>
+        <p id="proxyListError" hidden aria-live="polite"></p>
+        <div class="rowSpread">
+          <button class="btn" id="proxyAdd">Tambah proxy</button>
+          <button class="btn primary" id="proxyClose">Tutup</button>
+        </div>
+      </div>
+      <div id="proxyFormView" hidden>
+        <h2 id="proxyFormTitle">Tambah proxy</h2>
+        <div class="fieldRow">
+          <div>
+            <label id="proxyNameLabel" for="proxyName">Nama</label>
+            <input id="proxyName" type="text" maxlength="60" autocomplete="off">
+          </div>
+          <div class="narrow">
+            <label id="proxyTypeLabel" for="proxyType">Tipe</label>
+            <select id="proxyType">
+              <option value="socks5">SOCKS5</option>
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
+              <option value="wireguard">WireGuard</option>
+            </select>
+          </div>
+        </div>
+        <div id="proxyEndpointFields">
+          <div class="fieldRow">
+            <div>
+              <label id="proxyHostLabel" for="proxyHost">Host</label>
+              <input id="proxyHost" type="text" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="narrow">
+              <label id="proxyPortLabel" for="proxyPort">Port</label>
+              <input id="proxyPort" type="number" min="1" max="65535" autocomplete="off">
+            </div>
+          </div>
+          <label id="proxyUserLabel" for="proxyUser">Username (opsional)</label>
+          <input id="proxyUser" type="text" autocomplete="off" spellcheck="false">
+          <label id="proxyPassLabel" for="proxyPass">Password (opsional)</label>
+          <input id="proxyPass" type="password" autocomplete="off">
+        </div>
+        <div id="proxyWireguardFields" hidden>
+          <label id="proxyConfigLabel" for="proxyConfig">Konfigurasi WireGuard (.conf)</label>
+          <textarea id="proxyConfig" autocomplete="off" spellcheck="false"></textarea>
+          <button class="btn" id="proxyImportConfig" type="button">Import file .conf</button>
+          <input id="proxyConfigFile" type="file" accept=".conf,.txt" hidden>
+        </div>
+        <p id="proxyTestResult" aria-live="polite"></p>
+        <div class="rowSpread">
+          <button class="btn" id="proxyTest">Tes koneksi</button>
+          <span class="rowEnd">
+            <button class="btn" id="proxyFormCancel">Batal</button>
+            <button class="btn primary" id="proxyFormSave">Simpan</button>
+          </span>
+        </div>
       </div>
     </div>
   </div>

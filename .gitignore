@@ -36,3 +36,12 @@ Thumbs.db
 # Sync v1 (docs/SYNC.md): file sync berisi label + petunjuk login akun.
 # Jangan pernah commit ke repo (publik). Simpan di Drive / repo privat / USB.
 omni-gate-sync.json
+
+# Bundled WireGuard engine binaries (built from pufferffish/wireproxy source;
+# see windows/bin/WIREPROXY-LICENSE.txt) — not committed
+windows/bin/wireproxy
+windows/bin/wireproxy.exe
+
+# Bundled WireGuard engine binary for Android (built from pufferffish/wireproxy
+# source; see jniLibs/WIREPROXY-LICENSE.txt) — not committed
+android/app/src/main/jniLibs/arm64-v8a/libwireproxy.so

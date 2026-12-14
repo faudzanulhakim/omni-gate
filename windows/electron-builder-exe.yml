@@ -7,6 +7,13 @@ files:
   - src/**/*
   - package.json
 asar: true
+# Bundled WireGuard engine (wireproxy, ISC license) — spawned by main.js
+# for WireGuard presets; must stay outside the asar to be executable.
+extraResources:
+  - from: bin/wireproxy.exe
+    to: bin/wireproxy.exe
+  - from: bin/WIREPROXY-LICENSE.txt
+    to: bin/WIREPROXY-LICENSE.txt
 win:
   target:
     - portable

@@ -6,7 +6,7 @@
 // arrives with the state from main.js, and switching it re-renders the
 // whole UI immediately (set-locale -> sendState -> onState -> render()).
 
-let state = { accounts: [], activeAccountId: null, theme: 'dark', locale: 'id', services: [] };
+let state = { accounts: [], activeAccountId: null, theme: 'dark', locale: 'id', services: [], proxy: { activeId: null, activeName: null } };
 
 // Fall back to the key itself if the language file failed to load, so the
 // sidebar still renders (with raw keys) instead of dying on the first t()
@@ -51,6 +51,7 @@ const langBtn = document.getElementById('langBtn');
 const addBtn = document.getElementById('addBtn');
 const exportSyncBtn = document.getElementById('exportSyncBtn');
 const importSyncBtn = document.getElementById('importSyncBtn');
+const proxyBtn = document.getElementById('proxyBtn');
 const syncStatus = document.getElementById('syncStatus');
 const disclaimerEl = document.getElementById('disclaimer');
 const placeholderTitle = document.getElementById('placeholderTitle');
@@ -77,6 +78,7 @@ const ICON = {
   download: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'),
   home: svgIcon('<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.8V21h14V9.8"/>'),
   external: svgIcon('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/>'),
+  globe: svgIcon('<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>'),
 };
 
 function serviceOf(account) {
@@ -139,6 +141,32 @@ function applyStrings() {
   document.getElementById('delCancel').textContent = t('del.cancel');
   document.getElementById('delOk').textContent = t('del.ok');
   document.getElementById('nameInput').setAttribute('aria-label', t('name.inputAria'));
+  // Proxy modal chrome (the preset list itself is rendered on open).
+  const proxyActiveName = state.proxy && state.proxy.activeName;
+  proxyBtn.title = proxyActiveName
+    ? t('proxy.buttonActiveTitle', { name: proxyActiveName })
+    : t('proxy.buttonTitle');
+  proxyBtn.setAttribute('aria-label', proxyBtn.title);
+  proxyBtn.classList.toggle('active', !!(state.proxy && state.proxy.activeId));
+  document.getElementById('proxyTitle').textContent = t('proxy.title');
+  document.getElementById('proxySub').textContent = t('proxy.sub');
+  document.getElementById('proxyAdd').textContent = t('proxy.add');
+  document.getElementById('proxyClose').textContent = t('proxy.close');
+  document.getElementById('proxyEmpty').textContent = t('proxy.empty');
+  document.getElementById('proxyNameLabel').textContent = t('proxy.name');
+  document.getElementById('proxyName').placeholder = t('proxy.namePlaceholder');
+  document.getElementById('proxyTypeLabel').textContent = t('proxy.type');
+  document.getElementById('proxyHostLabel').textContent = t('proxy.host');
+  document.getElementById('proxyHost').placeholder = t('proxy.hostPlaceholder');
+  document.getElementById('proxyPortLabel').textContent = t('proxy.port');
+  document.getElementById('proxyUserLabel').textContent = t('proxy.username');
+  document.getElementById('proxyPassLabel').textContent = t('proxy.password');
+  document.getElementById('proxyConfigLabel').textContent = t('proxy.config');
+  document.getElementById('proxyConfig').placeholder = t('proxy.configPlaceholder');
+  document.getElementById('proxyImportConfig').textContent = t('proxy.importConfig');
+  document.getElementById('proxyTest').textContent = t('proxy.test');
+  document.getElementById('proxyFormCancel').textContent = t('proxy.cancel');
+  document.getElementById('proxyFormSave').textContent = t('proxy.save');
 }
 
 function renderSticker() {
@@ -357,16 +385,221 @@ document.getElementById('delOk').addEventListener('click', async () => {
   window.api.modalOpen(false);
 });
 
+// Global proxy settings: saved presets, at most one active, applied to
+// every account by main.js. The modal has two views — the preset list
+// (click a row to activate it; "Direct" turns the proxy off) and the
+// add/edit form (with a connection test that shows the real exit IP
+// before anything is switched). Same modalOpen dance as the other modals:
+// the active account view is hidden while this is open.
+const proxyOverlay = document.getElementById('proxyOverlay');
+const proxyListView = document.getElementById('proxyListView');
+const proxyFormView = document.getElementById('proxyFormView');
+const proxyList = document.getElementById('proxyList');
+const proxyEmpty = document.getElementById('proxyEmpty');
+const proxyFormTitle = document.getElementById('proxyFormTitle');
+const proxyNameInput = document.getElementById('proxyName');
+const proxyTypeInput = document.getElementById('proxyType');
+const proxyHostInput = document.getElementById('proxyHost');
+const proxyPortInput = document.getElementById('proxyPort');
+const proxyUserInput = document.getElementById('proxyUser');
+const proxyPassInput = document.getElementById('proxyPass');
+const proxyConfigInput = document.getElementById('proxyConfig');
+const proxyEndpointFields = document.getElementById('proxyEndpointFields');
+const proxyWireguardFields = document.getElementById('proxyWireguardFields');
+const proxyListError = document.getElementById('proxyListError');
+const proxyTestResult = document.getElementById('proxyTestResult');
+let proxyData = { activeId: null, presets: [] };
+let proxyEditingId = null;
+
+function renderProxyList() {
+  proxyList.innerHTML = '';
+  const direct = document.createElement('div');
+  direct.className = 'proxyItem' + (!proxyData.activeId ? ' active' : '');
+  direct.setAttribute('role', 'button');
+  direct.tabIndex = 0;
+  const directMeta = document.createElement('div');
+  directMeta.className = 'pmeta';
+  const directName = document.createElement('div');
+  directName.className = 'pname';
+  directName.textContent = t('proxy.direct');
+  const directSub = document.createElement('div');
+  directSub.className = 'phost';
+  directSub.textContent = t('proxy.directSub');
+  directMeta.append(directName, directSub);
+  direct.appendChild(directMeta);
+  direct.addEventListener('click', async () => {
+    proxyData = await window.api.setActiveProxy(null);
+    proxyListError.hidden = true;
+    renderProxyList();
+  });
+  proxyList.appendChild(direct);
+
+  for (const preset of proxyData.presets) {
+    const item = document.createElement('div');
+    item.className = 'proxyItem' + (preset.id === proxyData.activeId ? ' active' : '');
+    item.setAttribute('role', 'button');
+    item.tabIndex = 0;
+    const meta = document.createElement('div');
+    meta.className = 'pmeta';
+    const name = document.createElement('div');
+    name.className = 'pname';
+    name.textContent = preset.name;
+    const host = document.createElement('div');
+    host.className = 'phost';
+    host.textContent = preset.type === 'wireguard'
+      ? 'WireGuard · ' + (preset.endpoint || '')
+      : preset.type + '://' + preset.host + ':' + preset.port;
+    meta.append(name, host);
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'iconBtn';
+    editBtn.innerHTML = ICON.pencil;
+    editBtn.title = t('proxy.editTitle');
+    editBtn.setAttribute('aria-label', t('proxy.editTitle'));
+    editBtn.addEventListener('click', (e) => { e.stopPropagation(); openProxyForm(preset); });
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'iconBtn danger';
+    delBtn.innerHTML = ICON.trash;
+    delBtn.title = t('proxy.deleteTitle');
+    delBtn.setAttribute('aria-label', t('proxy.deleteTitle'));
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      proxyData = await window.api.deleteProxyPreset(preset.id);
+      renderProxyList();
+    });
+
+    item.append(meta, editBtn, delBtn);
+    item.addEventListener('click', async () => {
+      const res = await window.api.setActiveProxy(preset.id);
+      proxyData = { activeId: res.activeId, presets: res.presets };
+      if (res && res.ok === false) {
+        proxyListError.textContent = proxyErrorText(res);
+        proxyListError.hidden = false;
+      } else {
+        proxyListError.hidden = true;
+      }
+      renderProxyList();
+    });
+    proxyList.appendChild(item);
+  }
+  proxyEmpty.hidden = proxyData.presets.length > 0;
+}
+
+function showProxyList() {
+  proxyFormView.hidden = true;
+  proxyListView.hidden = false;
+  renderProxyList();
+}
+
+// WireGuard presets take a whole .conf instead of host/port fields.
+function syncProxyFormFields() {
+  const wg = proxyTypeInput.value === 'wireguard';
+  proxyWireguardFields.hidden = !wg;
+  proxyEndpointFields.hidden = wg;
+}
+
+function openProxyForm(preset) {
+  proxyEditingId = preset ? preset.id : null;
+  proxyFormTitle.textContent = preset ? t('proxy.formEditTitle') : t('proxy.formAddTitle');
+  proxyNameInput.value = preset ? preset.name : '';
+  proxyTypeInput.value = preset ? preset.type : 'socks5';
+  proxyHostInput.value = preset ? preset.host : '';
+  proxyPortInput.value = preset && preset.port ? String(preset.port) : '';
+  proxyUserInput.value = preset ? (preset.username || '') : '';
+  proxyPassInput.value = preset ? (preset.password || '') : '';
+  proxyConfigInput.value = preset ? (preset.config || '') : '';
+  proxyTestResult.textContent = '';
+  syncProxyFormFields();
+  proxyListView.hidden = true;
+  proxyFormView.hidden = false;
+  proxyNameInput.focus();
+}
+
+function proxyFormValues() {
+  return {
+    id: proxyEditingId,
+    name: proxyNameInput.value,
+    type: proxyTypeInput.value,
+    host: proxyHostInput.value,
+    port: proxyPortInput.value,
+    username: proxyUserInput.value,
+    password: proxyPassInput.value,
+    config: proxyConfigInput.value,
+  };
+}
+
+function proxyErrorText(res) {
+  if (res && res.code === 'invalid-host') return t('proxy.invalidHost');
+  if (res && res.code === 'invalid-port') return t('proxy.invalidPort');
+  if (res && res.code === 'invalid-config') return t('proxy.invalidConfig');
+  if (res && res.code === 'wireguard-failed') {
+    return t('proxy.wireguardFailed', { error: res.error || t('sync.unknownError') });
+  }
+  return t('proxy.testFail', { error: (res && res.error) || t('sync.unknownError') });
+}
+
+async function openProxyModal() {
+  window.api.modalOpen(true);
+  proxyData = await window.api.getProxy();
+  showProxyList();
+  proxyOverlay.classList.add('show');
+}
+function closeProxyModal() {
+  proxyOverlay.classList.remove('show');
+  window.api.modalOpen(false);
+}
+
+proxyTypeInput.addEventListener('change', syncProxyFormFields);
+const proxyConfigFileInput = document.getElementById('proxyConfigFile');
+document.getElementById('proxyImportConfig').addEventListener('click', () => proxyConfigFileInput.click());
+proxyConfigFileInput.addEventListener('change', () => {
+  const file = proxyConfigFileInput.files && proxyConfigFileInput.files[0];
+  proxyConfigFileInput.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    proxyConfigInput.value = String(reader.result || '');
+    if (!proxyNameInput.value.trim()) {
+      proxyNameInput.value = file.name.replace(/\.(conf|txt)$/i, '').slice(0, 60);
+    }
+  };
+  reader.readAsText(file);
+});
+
+proxyBtn.innerHTML = ICON.globe;
+proxyBtn.addEventListener('click', openProxyModal);
+document.getElementById('proxyClose').addEventListener('click', closeProxyModal);
+document.getElementById('proxyAdd').addEventListener('click', () => openProxyForm(null));
+document.getElementById('proxyFormCancel').addEventListener('click', showProxyList);
+document.getElementById('proxyTest').addEventListener('click', async () => {
+  proxyTestResult.textContent = t('proxy.testing');
+  const res = await window.api.testProxy(proxyFormValues());
+  proxyTestResult.textContent = res && res.ok
+    ? t('proxy.testOk', { ip: res.ip })
+    : proxyErrorText(res);
+});
+document.getElementById('proxyFormSave').addEventListener('click', async () => {
+  const res = await window.api.saveProxyPreset(proxyFormValues());
+  if (res && res.ok) {
+    proxyData = { activeId: res.activeId, presets: res.presets };
+    showProxyList();
+  } else {
+    proxyTestResult.textContent = proxyErrorText(res);
+  }
+});
+
 // Escape closes dialogs; clicking the backdrop (not the modal) closes too.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; window.api.modalOpen(false); }
+  if (e.key === 'Escape') { closeNameModal(); delOverlay.classList.remove('show'); deleteTarget = null; proxyOverlay.classList.remove('show'); window.api.modalOpen(false); }
 });
-for (const overlay of [nameOverlay, delOverlay]) {
+for (const overlay of [nameOverlay, delOverlay, proxyOverlay]) {
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {
       overlay.classList.remove('show');
-      if (overlay === nameOverlay) { nameMode = null; window.api.modalOpen(false); }
-      else { deleteTarget = null; window.api.modalOpen(false); }
+      if (overlay === nameOverlay) nameMode = null;
+      if (overlay === delOverlay) deleteTarget = null;
+      window.api.modalOpen(false);
     }
   });
 }

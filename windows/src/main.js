@@ -1,8 +1,11 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, session, ipcMain, shell, Menu, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, ipcMain, shell, Menu, dialog, nativeTheme, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const nodeNet = require('net'); // Node net for the proxy relay (Electron's is `net` above)
+const { spawn } = require('child_process'); // runs the bundled wireproxy engine
+const crypto = require('crypto');
 const { SERVICES, serviceById, hostAllowed } = require('./services');
 const {
   ensureSyncFields, buildSyncPayload, validateSyncPayload, mergeSyncPayload,
@@ -27,13 +30,14 @@ function loadStore() {
       if (!Array.isArray(data.customServices)) data.customServices = [];
       if (!data.zoomByAccount || typeof data.zoomByAccount !== 'object') data.zoomByAccount = {};
       if (!isLocale(data.locale)) data.locale = 'id';
+      data.proxy = normalizeProxy(data.proxy);
       if (ensureSyncFields(data)) writeStoreFile(data);
       return data;
     }
   } catch { /* file missing / corrupt -> start fresh */ }
-  return { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {}, locale: 'id' };
+  return { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {}, locale: 'id', proxy: { activeId: null, presets: [] } };
 }
-let store = { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {}, locale: 'id' };
+let store = { accounts: [], customServices: [], activeAccountId: null, theme: 'dark', zoomByAccount: {}, locale: 'id', proxy: { activeId: null, presets: [] } };
 function writeStoreFile(data) {
   try {
     fs.mkdirSync(path.dirname(storePath()), { recursive: true });
@@ -171,11 +175,19 @@ function isVisibleAccount(account) {
 function publicState() {
   const customServices = (store.customServices || []).filter((s) => !s.deletedAt);
   const knownIds = knownServiceIds();
+  const activeProxy = activeProxyPreset();
   return {
     accounts: store.accounts.filter((a) => !a.deletedAt && knownIds.has(a.serviceId)),
     activeAccountId: store.activeAccountId,
     theme: store.theme,
     locale: normalizeLocale(store.locale),
+    // Only the active preset's id/name go in the broadcast state (footer
+    // button indicator). Host/credentials are fetched via 'get-proxy'
+    // when the settings modal opens — never broadcast, never synced.
+    proxy: {
+      activeId: activeProxy ? activeProxy.id : null,
+      activeName: activeProxy ? activeProxy.name : null,
+    },
     services: [
       ...SERVICES.map(({ id, name, home, color }) => ({ id, name, home, color })),
       ...customServices.map((s) => ({
@@ -417,7 +429,12 @@ function getOrCreateView(account) {
   views.set(account.id, view);
   view.webContents.setZoomFactor(zoomFor(account.id));
   mainWindow.contentView.addChildView(view);
-  view.webContents.loadURL(service.home);
+  // Apply the global proxy to this account's session BEFORE the first
+  // load, so a brand-new account never leaks one direct request.
+  // (Existing partitions already got it at boot / on proxy change.)
+  applyProxyToSession(ses).then(() => {
+    if (!view.webContents.isDestroyed()) view.webContents.loadURL(service.home);
+  });
   return view;
 }
 
@@ -481,6 +498,465 @@ function applyNativeTheme() {
     nativeTheme.themeSource = store.theme === 'dark' ? 'dark' : 'light';
   } catch { /* themeSource unavailable on this platform */ }
 }
+
+// ---------- Global proxy (one for all accounts) ----------
+// Saved presets with at most one active; activeId null = direct
+// connection. A preset is either a SOCKS5/HTTP/HTTPS endpoint or a
+// WireGuard config (type 'wireguard', full .conf text in `config` —
+// e.g. a Proton VPN Free config) run by the bundled wireproxy engine.
+// The active preset is applied to EVERY session — the default session
+// plus each account partition — so all accounts (and their login
+// popups, which share the account session) exit through the same
+// route. Presets are LOCAL ONLY: they live in the store file next to
+// theme/locale and are never included in sync export
+// (buildSyncPayload only carries accounts/services), so proxy
+// passwords and WireGuard private keys cannot leak into a shared
+// sync file.
+const PROXY_TYPES = ['socks5', 'http', 'https', 'wireguard'];
+
+// Light structural check of a wg-quick config; wireproxy itself is the
+// strict validator at start time and its error is surfaced to the user.
+function wireguardConfigOk(config) {
+  return typeof config === 'string'
+    && /\[Interface\]/i.test(config)
+    && /PrivateKey\s*=/i.test(config)
+    && /\[Peer\]/i.test(config)
+    && /PublicKey\s*=/i.test(config)
+    && /Endpoint\s*=/i.test(config);
+}
+
+function wireguardEndpoint(config) {
+  const m = String(config || '').match(/Endpoint\s*=\s*(\S+)/i);
+  return m ? m[1] : '';
+}
+
+function normalizeProxyPreset(p) {
+  if (!p || typeof p !== 'object') return null;
+  const id = typeof p.id === 'string' && p.id ? p.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (p.type === 'wireguard') {
+    const config = typeof p.config === 'string' ? p.config.trim() : '';
+    if (!wireguardConfigOk(config)) return null;
+    return {
+      id,
+      name: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim().slice(0, 60) : 'WireGuard',
+      type: 'wireguard',
+      host: '',
+      port: 0,
+      username: '',
+      password: '',
+      config,
+      endpoint: wireguardEndpoint(config),
+    };
+  }
+  const host = typeof p.host === 'string' ? p.host.trim() : '';
+  const port = parseInt(p.port, 10);
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return {
+    id,
+    name: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim().slice(0, 60) : host,
+    type: PROXY_TYPES.includes(p.type) ? p.type : 'socks5',
+    host,
+    port,
+    username: typeof p.username === 'string' ? p.username : '',
+    password: typeof p.password === 'string' ? p.password : '',
+    config: '',
+    endpoint: '',
+  };
+}
+
+function normalizeProxy(raw) {
+  const presets = (raw && Array.isArray(raw.presets) ? raw.presets : [])
+    .map(normalizeProxyPreset)
+    .filter(Boolean);
+  const activeId = raw && presets.some((p) => p.id === raw.activeId) ? raw.activeId : null;
+  return { activeId, presets };
+}
+
+function activeProxyPreset() {
+  if (!store.proxy) return null;
+  return store.proxy.presets.find((p) => p.id === store.proxy.activeId) || null;
+}
+
+function proxyRulesFor(preset) {
+  return preset.type + '://' + preset.host + ':' + preset.port;
+}
+
+// Chromium's SOCKS5 client never offers username/password authentication
+// (its greeting is no-auth only — verified 2026-12-13 against a local
+// auth SOCKS5: direct setProxy fails ERR_SOCKS_CONNECTION_FAILED, and
+// credentials embedded in proxyRules are rejected ERR_NO_SUPPORTED_PROXIES).
+// Most VPN SOCKS5 endpoints require credentials, so for those presets the
+// app runs a loopback-only HTTP proxy relay that chains to the upstream
+// SOCKS5 WITH credentials; sessions point at the relay instead. No-auth
+// SOCKS5 and HTTP/HTTPS presets (auth via the 'login' event) go direct.
+let proxyRelay = null; // { server, port, key }
+let currentProxyRules = null; // null = direct connection
+
+function socks5Connect(preset, host, port) {
+  return new Promise((resolve, reject) => {
+    const socket = nodeNet.connect(preset.port, preset.host);
+    let buf = Buffer.alloc(0);
+    let stage = 'greeting';
+    const fail = (e) => { try { socket.destroy(); } catch { /* gone */ } reject(e); };
+    socket.setTimeout(15000, () => fail(new Error('proxy connect timeout')));
+    socket.on('error', fail);
+    socket.on('connect', () => {
+      socket.write(Buffer.from([0x05, 0x02, 0x00, 0x02])); // offer no-auth + user/pass
+    });
+    const sendConnect = () => {
+      stage = 'reply';
+      let addr;
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+        addr = Buffer.concat([Buffer.from([0x01]), Buffer.from(host.split('.').map(Number))]);
+      } else {
+        const hostBuf = Buffer.from(host);
+        addr = Buffer.concat([Buffer.from([0x03, hostBuf.length]), hostBuf]);
+      }
+      const portBuf = Buffer.alloc(2);
+      portBuf.writeUInt16BE(port);
+      socket.write(Buffer.concat([Buffer.from([0x05, 0x01, 0x00]), addr, portBuf]));
+    };
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      try {
+        if (stage === 'greeting') {
+          if (buf.length < 2) return;
+          const method = buf[1];
+          buf = buf.subarray(2);
+          if (method === 0x02) {
+            const user = Buffer.from(preset.username || '');
+            const pass = Buffer.from(preset.password || '');
+            socket.write(Buffer.concat([
+              Buffer.from([0x01, user.length]), user,
+              Buffer.from([pass.length]), pass,
+            ]));
+            stage = 'auth';
+          } else if (method === 0x00) {
+            sendConnect();
+          } else {
+            fail(new Error('proxy rejected auth method'));
+            return;
+          }
+        }
+        if (stage === 'auth') {
+          if (buf.length < 2) return;
+          const status = buf[1];
+          buf = buf.subarray(2);
+          if (status !== 0x00) { fail(new Error('proxy auth failed')); return; }
+          sendConnect();
+        }
+        if (stage === 'reply') {
+          if (buf.length < 4) return;
+          const rep = buf[1];
+          const atyp = buf[3];
+          let need = 4;
+          if (atyp === 0x01) need += 4 + 2;
+          else if (atyp === 0x03) { if (buf.length < 5) return; need += 1 + buf[4] + 2; }
+          else if (atyp === 0x04) need += 16 + 2;
+          else { fail(new Error('bad proxy reply')); return; }
+          if (buf.length < need) return;
+          if (rep !== 0x00) { fail(new Error('proxy connect refused (' + rep + ')')); return; }
+          const rest = buf.subarray(need);
+          socket.setTimeout(0);
+          socket.removeAllListeners('data');
+          socket.removeAllListeners('error');
+          if (rest.length) socket.unshift(rest);
+          resolve(socket);
+        }
+      } catch (e) {
+        fail(e);
+      }
+    });
+  });
+}
+
+function splitHostPort(target, defaultPort) {
+  if (target.startsWith('[')) {
+    const end = target.indexOf(']');
+    const host = target.slice(1, end);
+    const port = target[end + 1] === ':' ? parseInt(target.slice(end + 2), 10) : defaultPort;
+    return [host, port || defaultPort];
+  }
+  const idx = target.lastIndexOf(':');
+  if (idx > 0 && /^\d+$/.test(target.slice(idx + 1))) {
+    return [target.slice(0, idx), parseInt(target.slice(idx + 1), 10)];
+  }
+  return [target, defaultPort];
+}
+
+// One relay client = one HTTP-proxy request from Chromium: CONNECT for
+// HTTPS, absolute-URI for plain HTTP. Both chain through the upstream
+// SOCKS5 with credentials, then bytes pipe both ways.
+function handleRelayClient(client, preset) {
+  let buf = Buffer.alloc(0);
+  const onData = async (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    const headEnd = buf.indexOf('\r\n\r\n');
+    if (headEnd === -1) {
+      if (buf.length > 65536) client.destroy();
+      return;
+    }
+    client.removeListener('data', onData);
+    const head = buf.subarray(0, headEnd).toString('latin1');
+    const rest = buf.subarray(headEnd + 4);
+    const firstLine = head.split('\r\n')[0];
+    const parts = firstLine.split(' ');
+    const method = parts[0];
+    const target = parts[1] || '';
+    try {
+      let upstream;
+      if (method === 'CONNECT') {
+        const [host, port] = splitHostPort(target, 443);
+        upstream = await socks5Connect(preset, host, port);
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      } else {
+        const url = new URL(target);
+        const port = url.port ? parseInt(url.port, 10) : (url.protocol === 'https:' ? 443 : 80);
+        upstream = await socks5Connect(preset, url.hostname, port);
+        const lines = head.split('\r\n');
+        lines[0] = method + ' ' + (url.pathname + url.search) + ' ' + (parts[2] || 'HTTP/1.1');
+        const kept = lines.filter((l, i) => i === 0 || !/^proxy-/i.test(l));
+        upstream.write(kept.join('\r\n') + '\r\n\r\n');
+      }
+      if (rest.length) upstream.write(rest);
+      client.pipe(upstream);
+      upstream.pipe(client);
+      upstream.on('error', () => client.destroy());
+      client.on('error', () => upstream.destroy());
+    } catch {
+      try { client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch { /* gone */ }
+    }
+  };
+  client.on('data', onData);
+  client.on('error', () => {});
+}
+
+function createRelayServer(preset) {
+  return new Promise((resolve, reject) => {
+    const server = nodeNet.createServer((client) => handleRelayClient(client, preset));
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+function stopProxyRelay() {
+  if (proxyRelay) {
+    try { proxyRelay.server.close(); } catch { /* already closed */ }
+    proxyRelay = null;
+  }
+}
+
+// ---------- WireGuard engine (bundled wireproxy) ----------
+// wireproxy (github.com/pufferffish/wireproxy, ISC license — notice in
+// bin/WIREPROXY-LICENSE.txt) is a userspace WireGuard client that
+// exposes a local SOCKS5 proxy: no TUN adapter, no admin rights, and
+// only this app's sessions use it. For a WireGuard preset the app
+// writes the preset config plus a [Socks5] section to a private file
+// in userData, spawns the engine, and points sessions at its SOCKS5.
+// The engine is a child process: killed on preset switch/delete/quit.
+let wireproxyChild = null; // { proc, port, key, configPath }
+
+function wireproxyBinaryPath() {
+  const exe = process.platform === 'win32' ? 'wireproxy.exe' : 'wireproxy';
+  if (app.isPackaged) return path.join(process.resourcesPath, 'bin', exe);
+  return path.join(__dirname, '..', 'bin', exe);
+}
+
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = nodeNet.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const port = srv.address().port;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+// Spawn one wireproxy instance for a config; resolves { proc, port }
+// once its SOCKS5 port accepts connections, rejects with the engine's
+// own stderr tail when it exits early (bad config, bad key, ...).
+async function startWireproxy(configText, configPath) {
+  const bin = wireproxyBinaryPath();
+  if (!fs.existsSync(bin)) {
+    throw new Error('WireGuard engine binary missing: ' + bin);
+  }
+  const port = await findFreePort();
+  const full = configText.trim() + '\n\n[Socks5]\nBindAddress = 127.0.0.1:' + port + '\n';
+  fs.writeFileSync(configPath, full, { mode: 0o600 });
+  const proc = spawn(bin, ['-c', configPath], { windowsHide: true });
+  let stderrTail = '';
+  proc.stderr.on('data', (d) => { stderrTail = (stderrTail + d).slice(-2000); });
+  proc.stdout.on('data', () => {});
+  const exited = new Promise((_, reject) => {
+    proc.on('error', reject);
+    proc.on('exit', (code) => {
+      const detail = stderrTail.trim().split('\n').filter(Boolean).pop() || ('exit code ' + code);
+      reject(new Error(detail));
+    });
+  });
+  const listening = (async () => {
+    const deadline = Date.now() + 8000;
+    for (;;) {
+      const ok = await new Promise((resolve) => {
+        const s = nodeNet.connect(port, '127.0.0.1');
+        s.once('connect', () => { s.destroy(); resolve(true); });
+        s.once('error', () => resolve(false));
+      });
+      if (ok) return;
+      if (Date.now() > deadline) throw new Error('WireGuard engine did not start in time');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  })();
+  try {
+    await Promise.race([listening, exited]);
+  } catch (e) {
+    try { proc.kill(); } catch { /* already gone */ }
+    try { fs.unlinkSync(configPath); } catch { /* already gone */ }
+    throw e;
+  }
+  return { proc, port };
+}
+
+function stopWireproxy() {
+  if (wireproxyChild) {
+    try { wireproxyChild.proc.kill(); } catch { /* already gone */ }
+    try { fs.unlinkSync(wireproxyChild.configPath); } catch { /* already gone */ }
+    wireproxyChild = null;
+  }
+}
+
+// Work out the proxyRules sessions should use right now, starting/stopping
+// the relay / WireGuard engine as needed. Keys include credentials /
+// config hash so editing the active preset restarts with the new secret.
+// Throws when the WireGuard engine fails to start; callers decide how to
+// surface it (activation reverts, boot falls back to direct).
+async function refreshProxyRules() {
+  const preset = activeProxyPreset();
+  if (!preset) {
+    stopProxyRelay();
+    stopWireproxy();
+    currentProxyRules = null;
+    return;
+  }
+  if (preset.type === 'wireguard') {
+    stopProxyRelay();
+    const key = preset.id + '|' + crypto.createHash('sha256').update(preset.config).digest('hex');
+    if (!wireproxyChild || wireproxyChild.key !== key || wireproxyChild.proc.exitCode !== null) {
+      stopWireproxy();
+      const configPath = path.join(app.getPath('userData'), 'wireproxy-active.conf');
+      const started = await startWireproxy(preset.config, configPath);
+      wireproxyChild = { proc: started.proc, port: started.port, key, configPath };
+    }
+    currentProxyRules = 'socks5://127.0.0.1:' + wireproxyChild.port;
+    return;
+  }
+  stopWireproxy();
+  if (preset.type === 'socks5' && preset.username) {
+    const key = [preset.id, preset.host, preset.port, preset.username, preset.password].join('|');
+    if (!proxyRelay || proxyRelay.key !== key) {
+      stopProxyRelay();
+      const relay = await createRelayServer(preset);
+      proxyRelay = { server: relay.server, port: relay.port, key };
+    }
+    currentProxyRules = 'http://127.0.0.1:' + proxyRelay.port;
+    return;
+  }
+  stopProxyRelay();
+  currentProxyRules = proxyRulesFor(preset);
+}
+
+async function applyProxyToSession(ses) {
+  try {
+    if (currentProxyRules) {
+      await ses.setProxy({ mode: 'fixed_servers', proxyRules: currentProxyRules });
+    } else {
+      await ses.setProxy({ mode: 'direct' });
+    }
+  } catch (e) {
+    console.error('Failed to set proxy:', e);
+  }
+}
+
+async function applyProxyEverywhere() {
+  await refreshProxyRules();
+  const sessions = new Set([session.defaultSession]);
+  for (const account of store.accounts) {
+    sessions.add(session.fromPartition(partitionFor(account)));
+  }
+  await Promise.all([...sessions].map((ses) => applyProxyToSession(ses)));
+}
+
+app.on('before-quit', () => { stopProxyRelay(); stopWireproxy(); });
+
+function reloadAllViews() {
+  for (const view of views.values()) {
+    try { view.webContents.reload(); } catch { /* view already gone */ }
+  }
+}
+
+// Validate/normalize proxy form input from the renderer. Forgiving about
+// pasted forms: "socks5://host:1080", "user:pass@host", "host:1080" in the
+// host field all parse. Returns { ok, preset } or { ok: false, code }.
+function validateProxyInput(input) {
+  const type = input && PROXY_TYPES.includes(input.type) ? input.type : 'socks5';
+  if (type === 'wireguard') {
+    const config = String((input && input.config) || '').trim();
+    if (!wireguardConfigOk(config)) return { ok: false, code: 'invalid-config' };
+    return {
+      ok: true,
+      preset: {
+        id: input && typeof input.id === 'string' && input.id ? input.id : null,
+        name: String((input && input.name) || '').trim().slice(0, 60) || 'WireGuard',
+        type,
+        host: '',
+        port: 0,
+        username: '',
+        password: '',
+        config,
+        endpoint: wireguardEndpoint(config),
+      },
+    };
+  }
+  let host = String((input && input.host) || '').trim();
+  host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0].trim();
+  if (host.includes('@')) host = host.split('@').pop();
+  let port = parseInt(input && input.port, 10);
+  const hostPort = host.match(/^(.+):(\d{1,5})$/);
+  if (hostPort && !hostPort[1].includes(':') && !Number.isInteger(port)) {
+    host = hostPort[1];
+    port = parseInt(hostPort[2], 10);
+  }
+  if (!host) return { ok: false, code: 'invalid-host' };
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    return { ok: false, code: 'invalid-port' };
+  }
+  return {
+    ok: true,
+    preset: {
+      id: input && typeof input.id === 'string' && input.id ? input.id : null,
+      name: String((input && input.name) || '').trim().slice(0, 60) || host,
+      type,
+      host,
+      port,
+      username: String((input && input.username) || ''),
+      password: String((input && input.password) || ''),
+      config: '',
+      endpoint: '',
+    },
+  };
+}
+
+// Proxy authentication for account views/popups: answer with the active
+// preset's credentials. Non-proxy auth (site login prompts) is untouched.
+app.on('login', (event, _webContents, _request, authInfo, callback) => {
+  if (!authInfo.isProxy) return;
+  const preset = activeProxyPreset();
+  if (preset && preset.username) {
+    event.preventDefault();
+    callback(preset.username, preset.password || '');
+  }
+});
 
 function registerIpc() {
   ipcMain.handle('get-state', () => publicState());
@@ -659,6 +1135,163 @@ function registerIpc() {
     setZoom(store.activeAccountId, factor);
     return { hasView: true, factor: zoomFor(store.activeAccountId) };
   });
+
+  // Global proxy settings (see the proxy section above). get-proxy returns
+  // the full presets including credentials — only when the settings modal
+  // opens, never in the broadcast state.
+  ipcMain.handle('get-proxy', () => ({
+    activeId: store.proxy.activeId,
+    presets: store.proxy.presets,
+  }));
+
+  ipcMain.handle('save-proxy-preset', async (_e, input) => {
+    const v = validateProxyInput(input);
+    if (!v.ok) return v;
+    const preset = v.preset;
+    if (!preset.id) {
+      preset.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+    const idx = store.proxy.presets.findIndex((p) => p.id === preset.id);
+    if (idx >= 0) store.proxy.presets[idx] = preset;
+    else store.proxy.presets.push(preset);
+    saveStore();
+    // Editing the ACTIVE preset changes the live endpoint: re-apply and
+    // reload so account pages actually switch to the new route. If the
+    // new endpoint cannot start (e.g. broken WireGuard config), fall
+    // back to direct instead of leaving sessions on a dead route.
+    if (store.proxy.activeId === preset.id) {
+      try {
+        await applyProxyEverywhere();
+      } catch (e) {
+        store.proxy.activeId = null;
+        saveStore();
+        await applyProxyEverywhere();
+        reloadAllViews();
+        sendState();
+        return {
+          ok: false, code: 'wireguard-failed',
+          error: e && e.message ? e.message : String(e),
+          activeId: store.proxy.activeId, presets: store.proxy.presets,
+        };
+      }
+      reloadAllViews();
+    }
+    sendState();
+    return { ok: true, preset, activeId: store.proxy.activeId, presets: store.proxy.presets };
+  });
+
+  ipcMain.handle('delete-proxy-preset', async (_e, { id }) => {
+    const wasActive = store.proxy.activeId === id;
+    store.proxy.presets = store.proxy.presets.filter((p) => p.id !== id);
+    if (wasActive) store.proxy.activeId = null;
+    saveStore();
+    if (wasActive) {
+      await applyProxyEverywhere();
+      reloadAllViews();
+    }
+    sendState();
+    return { ok: true, activeId: store.proxy.activeId, presets: store.proxy.presets };
+  });
+
+  ipcMain.handle('set-active-proxy', async (_e, { id }) => {
+    const nextId = store.proxy.presets.some((p) => p.id === id) ? id : null;
+    if (nextId === store.proxy.activeId) {
+      return { ok: true, activeId: store.proxy.activeId, presets: store.proxy.presets };
+    }
+    const previousId = store.proxy.activeId;
+    store.proxy.activeId = nextId;
+    try {
+      await applyProxyEverywhere();
+    } catch (e) {
+      // Engine refused to start: revert to the previous route so the
+      // UI never claims a tunnel that is not actually up.
+      store.proxy.activeId = previousId;
+      saveStore();
+      await applyProxyEverywhere();
+      sendState();
+      return {
+        ok: false, code: 'wireguard-failed',
+        error: e && e.message ? e.message : String(e),
+        activeId: store.proxy.activeId, presets: store.proxy.presets,
+      };
+    }
+    saveStore();
+    reloadAllViews();
+    sendState();
+    return { ok: true, activeId: store.proxy.activeId, presets: store.proxy.presets };
+  });
+
+  // Test a proxy endpoint WITHOUT activating it: throwaway session +
+  // IP-echo request, so the user sees the real exit IP before switching
+  // every account onto it. 15s timeout; error text is shown as-is.
+  ipcMain.handle('test-proxy', async (_e, input) => {
+    const v = validateProxyInput(input);
+    if (!v.ok) return v;
+    const preset = v.preset;
+    const ses = session.fromPartition(
+      'proxy-test-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    );
+    // Authenticated SOCKS5 goes through a temporary relay, same as the
+    // live path (Chromium cannot do SOCKS5 auth itself). WireGuard
+    // spawns a temporary engine instance, killed after the test.
+    let relay = null;
+    let engine = null;
+    let rules = proxyRulesFor(preset);
+    if (preset.type === 'wireguard') {
+      const configPath = path.join(
+        app.getPath('userData'),
+        'wireproxy-test-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.conf',
+      );
+      try {
+        engine = await startWireproxy(preset.config, configPath);
+      } catch (e) {
+        return { ok: false, code: 'wireguard-failed', error: e && e.message ? e.message : String(e) };
+      }
+      engine.configPath = configPath;
+      rules = 'socks5://127.0.0.1:' + engine.port;
+    } else if (preset.type === 'socks5' && preset.username) {
+      relay = await createRelayServer(preset);
+      rules = 'http://127.0.0.1:' + relay.port;
+    }
+    try {
+      await ses.setProxy({ mode: 'fixed_servers', proxyRules: rules });
+      const body = await new Promise((resolve, reject) => {
+        const request = net.request({
+          method: 'GET',
+          url: 'https://api.ipify.org?format=json',
+          session: ses,
+          useSessionCookies: false,
+        });
+        const timer = setTimeout(() => {
+          try { request.abort(); } catch { /* already done */ }
+          reject(new Error('timeout'));
+        }, 15000);
+        request.on('login', (authInfo, callback) => {
+          if (authInfo.isProxy) callback(preset.username || '', preset.password || '');
+          else callback();
+        });
+        request.on('response', (response) => {
+          let data = '';
+          response.on('data', (chunk) => { data += chunk; });
+          response.on('end', () => { clearTimeout(timer); resolve(data); });
+          response.on('error', (err) => { clearTimeout(timer); reject(err); });
+        });
+        request.on('error', (err) => { clearTimeout(timer); reject(err); });
+        request.end();
+      });
+      let ip = '';
+      try { ip = JSON.parse(body).ip || ''; } catch { /* not JSON */ }
+      return { ok: true, ip: ip || String(body).trim().slice(0, 64) };
+    } catch (e) {
+      return { ok: false, code: 'test-failed', error: e && e.message ? e.message : String(e) };
+    } finally {
+      if (relay) { try { relay.server.close(); } catch { /* already closed */ } }
+      if (engine) {
+        try { engine.proc.kill(); } catch { /* already gone */ }
+        try { fs.unlinkSync(engine.configPath); } catch { /* already gone */ }
+      }
+    }
+  });
 }
 
 // ---------- Boot ----------
@@ -693,10 +1326,22 @@ function createWindow() {
   layoutViews();
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   store = loadStore();
   applyNativeTheme();
   registerIpc();
+  // Proxy first, window second: account views created in createWindow()
+  // must already exit through the active proxy preset. If the active
+  // WireGuard engine cannot start, fall back to direct (and say so in
+  // the state) rather than blocking the window or faking a tunnel.
+  try {
+    await applyProxyEverywhere();
+  } catch (e) {
+    console.error('Active proxy failed at boot, falling back to direct:', e);
+    store.proxy.activeId = null;
+    saveStore();
+    await applyProxyEverywhere();
+  }
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
