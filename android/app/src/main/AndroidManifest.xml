@@ -19,7 +19,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Omni Gate"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/OmniGateTheme"
         android:usesCleartextTraffic="false">
 
         <activity

@@ -31,6 +31,18 @@ data class CustomService(
     val deletedAt: String?
 )
 
+/** Notebook entry. Sync identity is [syncId] only, like accounts/services;
+ *  tombstones (non-null [deletedAt]) sync along so deletions spread. */
+data class Note(
+    val syncId: String,
+    var title: String,
+    var body: String,
+    var tags: List<String> = emptyList(),
+    var pinned: Boolean = false,
+    var updatedAt: String = "",
+    var deletedAt: String? = null
+)
+
 data class SyncSummary(
     val added: Int,
     val updated: Int,
@@ -40,7 +52,10 @@ data class SyncSummary(
     val servicesAdded: Int,
     val servicesUpdated: Int,
     val servicesDeleted: Int,
-    val purgedAccountIds: List<String>
+    val purgedAccountIds: List<String>,
+    val notesAdded: Int = 0,
+    val notesUpdated: Int = 0,
+    val notesDeleted: Int = 0
 )
 
 fun newSyncId(): String = UUID.randomUUID().toString()
@@ -85,6 +100,7 @@ fun formatColorHex(color: Int): String = String.format("#%06x", color and 0xFFFF
 fun buildSyncPayload(
     accounts: List<Account>,
     services: List<CustomService>,
+    notes: List<Note> = emptyList(),
     exportedBy: String = "android"
 ): JSONObject {
     val root = JSONObject()
@@ -132,6 +148,25 @@ fun buildSyncPayload(
         serviceArr.put(o)
     }
     root.put("services", serviceArr)
+
+    // Notebook, same shape as the Windows exporter (sorted by syncId,
+    // tombstones included). Older readers ignore the extra array.
+    val notebookArr = JSONArray()
+    for (n in notes.sortedBy { it.syncId }) {
+        if (n.syncId.isBlank()) continue
+        val o = JSONObject()
+        o.put("syncId", n.syncId)
+        o.put("title", n.title)
+        o.put("body", n.body)
+        val tagArr = JSONArray()
+        for (tag in n.tags) tagArr.put(tag)
+        o.put("tags", tagArr)
+        o.put("pinned", n.pinned)
+        o.put("updatedAt", if (n.updatedAt.isNotBlank()) n.updatedAt else nowIso())
+        if (n.deletedAt != null) o.put("deletedAt", n.deletedAt) else o.put("deletedAt", JSONObject.NULL)
+        notebookArr.put(o)
+    }
+    root.put("notebook", notebookArr)
     return root
 }
 
@@ -152,6 +187,11 @@ fun validateSyncPayload(root: JSONObject): List<String> {
     }
     if (root.opt("services") !is JSONArray) {
         errors.add("badServices")
+    }
+    // Older sync files have no notebook array at all — that stays valid;
+    // a present-but-not-array notebook (including explicit null) is not.
+    if (root.has("notebook") && root.opt("notebook") !is JSONArray) {
+        errors.add("badNotebook")
     }
     return errors
 }
@@ -194,6 +234,39 @@ private fun validateServiceRecord(o: JSONObject): Boolean {
     return true
 }
 
+/** Notebook record validation, mirroring Windows normalizeNoteRecord:
+ *  title/body must be strings within limits, tags (when present) at most
+ *  20 strings of at most 40 chars, pinned (when present) a boolean. */
+private fun validateNoteRecord(o: JSONObject): Boolean {
+    val syncId = o.optString("syncId", "")
+    if (syncId.isBlank() || o.opt("syncId") !is String) return false
+    if (o.opt("updatedAt") !is String) return false
+    if (parseInstantOrNull(o.optString("updatedAt", "")) == null) return false
+    if (o.has("deletedAt") && !o.isNull("deletedAt")) {
+        if (o.opt("deletedAt") !is String) return false
+        if (parseInstantOrNull(o.optString("deletedAt", "")) == null) return false
+    }
+    val title = o.opt("title") as? String ?: return false
+    if (title.length > 200) return false
+    val body = o.opt("body") as? String ?: return false
+    if (body.length > 200000) return false
+    if (o.has("tags")) {
+        val tags = o.opt("tags") as? JSONArray ?: return false
+        if (tags.length() > 20) return false
+        for (i in 0 until tags.length()) {
+            val tag = tags.opt(i) as? String ?: return false
+            if (tag.length > 40) return false
+        }
+    }
+    if (o.has("pinned") && o.opt("pinned") !is Boolean) return false
+    return true
+}
+
+private fun noteTags(o: JSONObject): List<String> {
+    val tags = o.optJSONArray("tags") ?: return emptyList()
+    return (0 until tags.length()).map { tags.optString(it, "") }
+}
+
 // ---------------- LWW merge (§6) ----------------
 
 private fun accountContentEquals(local: Account, incoming: JSONObject, incomingServiceId: String, incomingServiceSyncId: String?): Boolean {
@@ -220,9 +293,29 @@ private fun serviceContentEquals(local: CustomService, incoming: JSONObject): Bo
     return true
 }
 
+private fun noteContentEquals(local: Note, incoming: JSONObject): Boolean {
+    if (local.title != incoming.optString("title", "")) return false
+    if (local.body != incoming.optString("body", "")) return false
+    if (local.tags != noteTags(incoming)) return false
+    if (local.pinned != incoming.optBoolean("pinned", false)) return false
+    val localDeleted = parseInstantOrNull(local.deletedAt)
+    val incomingDeleted = parseInstantOrNull(optNullableString(incoming, "deletedAt"))
+    if (localDeleted != incomingDeleted) return false
+    return true
+}
+
+/** Legacy overload without notebook: incoming notes are merged into a
+ *  throwaway list (counts still reported), local notes untouched. */
 fun mergeSyncPayload(
     accounts: MutableList<Account>,
     services: MutableList<CustomService>,
+    payload: JSONObject
+): SyncSummary = mergeSyncPayload(accounts, services, mutableListOf(), payload)
+
+fun mergeSyncPayload(
+    accounts: MutableList<Account>,
+    services: MutableList<CustomService>,
+    notes: MutableList<Note>,
     payload: JSONObject
 ): SyncSummary {
     var added = 0
@@ -233,6 +326,9 @@ fun mergeSyncPayload(
     var servicesAdded = 0
     var servicesUpdated = 0
     var servicesDeleted = 0
+    var notesAdded = 0
+    var notesUpdated = 0
+    var notesDeleted = 0
     val purgedAccountIds = mutableListOf<String>()
 
     val builtinIds = MainActivity.SERVICES.map { it.id }.toSet()
@@ -240,7 +336,8 @@ fun mergeSyncPayload(
     // ---- 1. Custom services first ----
     val incomingServices = payload.optJSONArray("services") ?: JSONArray()
     for (i in 0 until incomingServices.length()) {
-        val o = incomingServices.optJSONObject(i) ?: run { skipped++; continue }
+        val o = incomingServices.optJSONObject(i)
+        if (o == null) { skipped++; continue }
         if (!validateServiceRecord(o)) { skipped++; continue }
         val syncId = o.getString("syncId")
         val incomingUpdated = parseInstantOrNull(o.getString("updatedAt"))!!
@@ -319,7 +416,8 @@ fun mergeSyncPayload(
     // ---- 2. Accounts ----
     val incomingAccounts = payload.optJSONArray("accounts") ?: JSONArray()
     for (i in 0 until incomingAccounts.length()) {
-        val o = incomingAccounts.optJSONObject(i) ?: run { skipped++; continue }
+        val o = incomingAccounts.optJSONObject(i)
+        if (o == null) { skipped++; continue }
         if (!validateAccountRecord(o)) { skipped++; continue }
         val syncId = o.getString("syncId")
         val incomingServiceIdRaw = o.getString("serviceId")
@@ -412,6 +510,61 @@ fun mergeSyncPayload(
         }
     }
 
+    // ---- 3. Notebook (absent in older sync files — then nothing changes) ----
+    val incomingNotes = payload.optJSONArray("notebook") ?: JSONArray()
+    for (i in 0 until incomingNotes.length()) {
+        val o = incomingNotes.optJSONObject(i)
+        if (o == null) { skipped++; continue }
+        if (!validateNoteRecord(o)) { skipped++; continue }
+        val syncId = o.getString("syncId")
+        val incomingUpdated = parseInstantOrNull(o.getString("updatedAt"))!!
+        val incomingDeletedAt = optNullableString(o, "deletedAt")
+        val idx = notes.indexOfFirst { it.syncId == syncId }
+        if (idx < 0) {
+            // Tombstones for unknown syncIds -> ignore (§6 rule 5).
+            if (incomingDeletedAt != null) continue
+            notes.add(
+                Note(
+                    syncId = syncId,
+                    title = o.getString("title"),
+                    body = o.getString("body"),
+                    tags = noteTags(o),
+                    pinned = o.optBoolean("pinned", false),
+                    updatedAt = o.getString("updatedAt"),
+                    deletedAt = null
+                )
+            )
+            notesAdded++
+        } else {
+            val local = notes[idx]
+            val localUpdated = localInstantOrMin(local.updatedAt)
+            when {
+                incomingUpdated > localUpdated -> {
+                    val wasActive = local.deletedAt == null
+                    notes[idx] = local.copy(
+                        title = o.getString("title"),
+                        body = o.getString("body"),
+                        tags = noteTags(o),
+                        pinned = o.optBoolean("pinned", false),
+                        updatedAt = o.getString("updatedAt"),
+                        deletedAt = incomingDeletedAt
+                    )
+                    if (incomingDeletedAt != null) {
+                        if (wasActive) notesDeleted++
+                    } else {
+                        notesUpdated++
+                    }
+                }
+                incomingUpdated < localUpdated -> {
+                    // Local wins, no change.
+                }
+                else -> {
+                    if (!noteContentEquals(local, o)) conflicts++
+                }
+            }
+        }
+    }
+
     return SyncSummary(
         added = added,
         updated = updated,
@@ -421,6 +574,9 @@ fun mergeSyncPayload(
         servicesAdded = servicesAdded,
         servicesUpdated = servicesUpdated,
         servicesDeleted = servicesDeleted,
-        purgedAccountIds = purgedAccountIds
+        purgedAccountIds = purgedAccountIds,
+        notesAdded = notesAdded,
+        notesUpdated = notesUpdated,
+        notesDeleted = notesDeleted
     )
 }

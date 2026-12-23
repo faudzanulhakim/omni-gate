@@ -28,8 +28,8 @@ No passwords / API keys are stored by the app.
 
 ```text
 web/       Web app (React + TypeScript + Drizzle) — registry & launcher
-windows/   Desktop Windows (Electron) — v1.1.1
-android/   Android (Kotlin, WebView multi-profile) — v1.1.1
+windows/   Desktop Windows (Electron) — v1.2.0
+android/   Android (Kotlin, WebView multi-profile) — v1.2.0
 ```
 
 ## Running

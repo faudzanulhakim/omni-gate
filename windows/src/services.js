@@ -10,7 +10,7 @@
 const SERVICES = [
   {
     id: 'muse',
-    name: 'Muse',
+    name: 'Muse · Meta',
     home: 'https://muse.ai',
     color: '#5B8DEF',
     domains: ['muse.ai', 'meta.com', 'accounts.meta.com', 'facebook.com', 'fb.com',

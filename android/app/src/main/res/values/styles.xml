@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="OmniGateTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:alertDialogTheme">@style/OmniGlassDialog</item>
+        <item name="android:colorAccent">#7C3AED</item>
+        <item name="android:windowBackground">#EEF0F7</item>
+    </style>
+    <style name="OmniGlassDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/glass_dialog</item>
+        <item name="android:colorAccent">#7C3AED</item>
+        <item name="android:textColorPrimary">#101216</item>
+        <item name="android:textColorSecondary">#3E444E</item>
+    </style>
+</resources>

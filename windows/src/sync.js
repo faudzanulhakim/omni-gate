@@ -161,6 +161,36 @@ function serviceContentEqual(local, incoming) {
     (local.deletedAt === undefined ? null : local.deletedAt) === incoming.deletedAt;
 }
 
+// Normalize + validate one incoming notebook record. Notebook entries
+// sync like accounts: identity = syncId, LWW, tombstones spread deletes.
+// Older sync files have no `notebook` array at all — that stays valid.
+function normalizeNoteRecord(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  if (!isNonEmptyString(rec.syncId)) return null;
+  if (parseTime(rec.updatedAt) === null) return null;
+  const deletedAt = rec.deletedAt === undefined ? null : rec.deletedAt;
+  if (deletedAt !== null && parseTime(deletedAt) === null) return null;
+  if (typeof rec.title !== 'string' || rec.title.length > 200) return null;
+  if (typeof rec.body !== 'string' || rec.body.length > 200000) return null;
+  const tags = rec.tags === undefined ? [] : rec.tags;
+  if (!Array.isArray(tags) || tags.length > 20 ||
+      tags.some((x) => typeof x !== 'string' || x.length > 40)) return null;
+  const pinned = rec.pinned === undefined ? false : rec.pinned;
+  if (typeof pinned !== 'boolean') return null;
+  return {
+    syncId: rec.syncId, title: rec.title, body: rec.body,
+    tags: [...tags], pinned, updatedAt: rec.updatedAt, deletedAt,
+  };
+}
+
+function noteContentEqual(local, incoming) {
+  return (local.title || '') === incoming.title &&
+    (local.body || '') === incoming.body &&
+    JSON.stringify(local.tags || []) === JSON.stringify(incoming.tags) &&
+    (local.pinned === undefined ? false : local.pinned) === incoming.pinned &&
+    (local.deletedAt === undefined ? null : local.deletedAt) === incoming.deletedAt;
+}
+
 // ---------- migrasi (SYNC.md §8) ----------
 
 // In-place migration: every account / custom service without a syncId gets a new UUID,
@@ -205,6 +235,17 @@ function ensureSyncFields(store) {
     } else if (account.serviceSyncId === undefined) {
       account.serviceSyncId = null;
       changed = true;
+    }
+  }
+
+  if (store.notebook !== undefined && !Array.isArray(store.notebook)) {
+    store.notebook = [];
+    changed = true;
+  }
+  if (Array.isArray(store.notebook)) {
+    for (const note of store.notebook) {
+      if (!note || typeof note !== 'object') continue;
+      ensureCommon(note);
     }
   }
 
@@ -262,6 +303,19 @@ function buildSyncPayload(store, exportedBy) {
     }))
     .sort(bySyncId);
 
+  const notebook = (store && Array.isArray(store.notebook) ? store.notebook : [])
+    .filter((n) => n && isNonEmptyString(n.syncId))
+    .map((n) => ({
+      syncId: n.syncId,
+      title: typeof n.title === 'string' ? n.title : '',
+      body: typeof n.body === 'string' ? n.body : '',
+      tags: Array.isArray(n.tags) ? n.tags.filter((x) => typeof x === 'string') : [],
+      pinned: typeof n.pinned === 'boolean' ? n.pinned : false,
+      updatedAt: typeof n.updatedAt === 'string' && n.updatedAt ? n.updatedAt : nowIso(),
+      deletedAt: n.deletedAt === undefined ? null : n.deletedAt,
+    }))
+    .sort(bySyncId);
+
   return {
     format: 'omni-gate-sync',
     version: 1,
@@ -269,6 +323,7 @@ function buildSyncPayload(store, exportedBy) {
     exportedBy: exportedBy || 'windows',
     accounts,
     services,
+    notebook,
   };
 }
 
@@ -286,6 +341,7 @@ function validateSyncPayload(obj) {
   if (obj.version !== 1) errors.push('badVersion');
   if (!Array.isArray(obj.accounts)) errors.push('badAccounts');
   if (!Array.isArray(obj.services)) errors.push('badServices');
+  if (obj.notebook !== undefined && !Array.isArray(obj.notebook)) errors.push('badNotebook');
   return { ok: errors.length === 0, errors };
 }
 
@@ -307,10 +363,12 @@ function mergeSyncPayload(store, payload, options) {
   if (!store || typeof store !== 'object') store = { accounts: [], customServices: [] };
   if (!Array.isArray(store.accounts)) store.accounts = [];
   if (!Array.isArray(store.customServices)) store.customServices = [];
+  if (!Array.isArray(store.notebook)) store.notebook = [];
 
   const summary = {
     added: 0, updated: 0, deleted: 0, conflicts: 0, skipped: 0,
     servicesAdded: 0, servicesUpdated: 0, servicesDeleted: 0,
+    notesAdded: 0, notesUpdated: 0, notesDeleted: 0,
   };
   const purgedAccounts = [];
 
@@ -448,6 +506,42 @@ function mergeSyncPayload(store, payload, options) {
       if (!accountContentEqual(local, n)) summary.conflicts += 1;
     }
     // Rule 3: incoming is older -> local wins, no change.
+  }
+
+  // 3) Notebook (absent in older sync files — then nothing changes).
+  const incomingNotes = Array.isArray(payload && payload.notebook) ? payload.notebook : [];
+  for (const rec of incomingNotes) {
+    const n = normalizeNoteRecord(rec);
+    if (!n) { summary.skipped += 1; continue; }
+    const local = store.notebook.find((x) => x.syncId === n.syncId);
+    if (!local) {
+      if (n.deletedAt !== null) continue;
+      store.notebook.push({
+        id: crypto.randomUUID(), syncId: n.syncId, title: n.title,
+        body: n.body, tags: n.tags, pinned: n.pinned,
+        createdAt: n.updatedAt, updatedAt: n.updatedAt, deletedAt: null,
+      });
+      summary.notesAdded += 1;
+      continue;
+    }
+    const localTime = parseTime(local.updatedAt) ?? 0;
+    const incomingTime = parseTime(n.updatedAt);
+    if (incomingTime > localTime) {
+      const wasActive = !local.deletedAt;
+      local.title = n.title;
+      local.body = n.body;
+      local.tags = n.tags;
+      local.pinned = n.pinned;
+      local.updatedAt = n.updatedAt;
+      local.deletedAt = n.deletedAt;
+      if (n.deletedAt !== null) {
+        if (wasActive) summary.notesDeleted += 1;
+      } else {
+        summary.notesUpdated += 1;
+      }
+    } else if (incomingTime === localTime && !noteContentEqual(local, n)) {
+      summary.conflicts += 1;
+    }
   }
 
   return { summary, purgedAccounts };
