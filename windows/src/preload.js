@@ -86,6 +86,8 @@ contextBridge.exposeInMainWorld('api', {
   setSplit: (payload) => ipcRenderer.invoke('set-split', payload),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, data) => cb(data)),
   exportJson: (payload) => ipcRenderer.invoke('export-json', payload),
   onState: (cb) => ipcRenderer.on('state-changed', (_e, state) => cb(state)),
   onNavState: (cb) => ipcRenderer.on('nav-state', (_e, nav) => cb(nav)),

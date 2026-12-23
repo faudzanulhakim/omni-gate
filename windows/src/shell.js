@@ -9,7 +9,16 @@
 const SHELL_STRINGS = {
   id: {
     accounts: 'Akun', proxies: 'Proxy', notes: 'Catatan', split: 'Split Workspace', creative: 'Creative Studio',
-    command: 'Command', update: 'Update', upToDate: 'Sudah terbaru', save: 'Simpan', cancel: 'Batal', close: 'Tutup', customize: 'Kustomisasi tab',
+    command: 'Command', update: 'Update', upToDate: 'Sudah terbaru',
+    updTitle: 'Pembaruan Omni Gate', updChecking: 'Mengecek versi terbaru…',
+    updCurrent: 'Versi kamu: v{v}', updLatest: 'Versi terbaru: v{v}',
+    updAvailable: 'Ada versi baru v{v}. Unduh dan pasang sekarang? Aplikasi akan restart sendiri.',
+    updInstall: 'Unduh & pasang', updDownloading: 'Mengunduh v{v}… {p}%',
+    updInstalling: 'Selesai diunduh. Aplikasi restart untuk memasang v{v}…',
+    updManual: 'Folder aplikasi tidak bisa ditulis, jadi v{v} disimpan di {path}. Tutup aplikasi lalu timpa exe lama dengan file itu.',
+    updFailed: 'Gagal mengecek pembaruan: {error}. Cek koneksi internetmu lalu coba lagi.',
+    updDownloadFailed: 'Unduhan gagal: {error}. Tidak ada yang berubah.',
+    updNotes: 'Catatan rilis', updRetry: 'Coba lagi', save: 'Simpan', cancel: 'Batal', close: 'Tutup', customize: 'Kustomisasi tab',
     customizeHint: 'Sembunyikan tab yang tidak dipakai. Daftar akun selalu tampil sebagai tampilan utama.',
     brain: 'Built-in Brain', downloads: 'Unduhan', settings: 'Pengaturan', theme: 'Tema',
     poolsTitle: 'Global proxy pools', poolsSub: 'Pool dipakai bersama antar akun. Akun yang terhubung memakai node aktif pool-nya.',
@@ -164,7 +173,16 @@ const SHELL_STRINGS = {
   },
   en: {
     accounts: 'Accounts', proxies: 'Proxies', notes: 'Notes', split: 'Split Workspace', creative: 'Creative Studio',
-    command: 'Command', update: 'Update', upToDate: 'Up to date', save: 'Save', cancel: 'Cancel', close: 'Close', customize: 'Customize tabs',
+    command: 'Command', update: 'Update', upToDate: 'Up to date',
+    updTitle: 'Omni Gate update', updChecking: 'Checking for the latest version…',
+    updCurrent: 'Your version: v{v}', updLatest: 'Latest version: v{v}',
+    updAvailable: 'Version v{v} is available. Download and install it now? The app will restart itself.',
+    updInstall: 'Download & install', updDownloading: 'Downloading v{v}… {p}%',
+    updInstalling: 'Downloaded. Restarting to install v{v}…',
+    updManual: 'The app folder is not writable, so v{v} was saved to {path}. Close the app and replace the old exe with that file.',
+    updFailed: 'Update check failed: {error}. Check your connection and try again.',
+    updDownloadFailed: 'Download failed: {error}. Nothing was changed.',
+    updNotes: 'Release notes', updRetry: 'Try again', save: 'Save', cancel: 'Cancel', close: 'Close', customize: 'Customize tabs',
     customizeHint: 'Hide tabs you do not use. The account list always stays as the main view.',
     brain: 'Built-in Brain', downloads: 'Downloads', settings: 'Settings', theme: 'Theme',
     poolsTitle: 'Global proxy pools', poolsSub: 'Pools are shared across accounts. Linked accounts use the pool active node.',
@@ -439,6 +457,107 @@ async function goTab(tab) {
 }
 window.__shellGoTab = goTab;
 
+
+/* ---------- Self-update ---------- */
+let updateAvailableVersion = '';
+let updateModalState = null;
+const updateOverlay = makeOverlay('updateOverlay');
+function applyUpdateStatus(data) {
+  if (!data) return;
+  if (data.phase === 'downloading' || data.phase === 'installing'
+      || data.phase === 'downloaded-manual' || data.phase === 'error') {
+    updateModalState = { ...updateModalState, ...data };
+    if (updateOverlay.classList.contains('show')) renderUpdateModal();
+    return;
+  }
+  if (data.ok && data.updateAvailable) {
+    const isNew = updateAvailableVersion !== data.latest;
+    updateAvailableVersion = data.latest;
+    updateModalState = { ...data };
+    if (isNew) renderTopbar();
+    if (updateOverlay.classList.contains('show')) renderUpdateModal();
+  } else if (data.ok) {
+    if (updateAvailableVersion) { updateAvailableVersion = ''; renderTopbar(); }
+    updateModalState = { ...data };
+    if (updateOverlay.classList.contains('show')) renderUpdateModal();
+  } else if (data.ok === false) {
+    updateModalState = { ...data };
+    if (updateOverlay.classList.contains('show')) renderUpdateModal();
+  }
+}
+if (window.api.onUpdateStatus) window.api.onUpdateStatus(applyUpdateStatus);
+async function openUpdateModal() {
+  updateModalState = { phase: 'checking' };
+  renderUpdateModal();
+  openShellOverlay(updateOverlay);
+  const res = window.api.checkUpdate ? await window.api.checkUpdate() : null;
+  if (res) applyUpdateStatus(res);
+  else { updateModalState = { ok: false, error: 'no-updater' }; renderUpdateModal(); }
+}
+function renderUpdateModal() {
+  const d = updateModalState || {};
+  updateOverlay.innerHTML = '';
+  const modal = el('div', 'modal updateModal');
+  modal.appendChild(el('h2', null, st('updTitle')));
+  modal.appendChild(el('p', 'updateVer', st('updCurrent', { v: state.version || '1.2.0' })
+    + (d.latest ? ' · ' + st('updLatest', { v: d.latest }) : '')));
+  const body = el('div', 'updateBody');
+  const foot = el('div', 'row');
+  if (d.phase === 'checking') {
+    body.appendChild(el('p', null, st('updChecking')));
+  } else if (d.phase === 'downloading') {
+    body.appendChild(el('p', null, st('updDownloading', { v: d.latest || '', p: d.percent || 0 })));
+    const bar = el('div', 'updateBar');
+    const fill = el('div', 'updateBarFill');
+    fill.style.width = Math.min(100, d.percent || 0) + '%';
+    bar.appendChild(fill);
+    body.appendChild(bar);
+  } else if (d.phase === 'installing') {
+    body.appendChild(el('p', null, st('updInstalling', { v: d.latest || '' })));
+  } else if (d.phase === 'downloaded-manual') {
+    body.appendChild(el('p', null, st('updManual', { v: d.latest || '', path: d.path || '' })));
+  } else if (d.phase === 'error') {
+    body.appendChild(el('p', null, st('updDownloadFailed', { error: d.error || '?' })));
+  } else if (d.ok === false) {
+    body.appendChild(el('p', null, st('updFailed', { error: d.error || '?' })));
+    foot.appendChild(shellBtn('btn', st('updRetry'), () => openUpdateModal()));
+  } else if (d.ok && d.updateAvailable) {
+    body.appendChild(el('p', null, st('updAvailable', { v: d.latest })));
+    if (d.notes) {
+      body.appendChild(el('p', 'hint', st('updNotes')));
+      const notes = el('div', 'updateNotes');
+      notes.textContent = String(d.notes).replace(/[#>*`]/g, '').slice(0, 1200);
+      body.appendChild(notes);
+    }
+    const installBtn = shellBtn('btn primary', st('updInstall'), async () => {
+      installBtn.disabled = true;
+      updateModalState = { ...updateModalState, phase: 'downloading', percent: 0 };
+      renderUpdateModal();
+      const res = window.api.downloadUpdate ? await window.api.downloadUpdate() : null;
+      if (res && res.ok && !res.installed) {
+        updateModalState = { phase: 'downloaded-manual', latest: res.latest, path: res.path };
+        renderUpdateModal();
+      } else if (res && !res.ok) {
+        updateModalState = { phase: 'error', error: res.error || '?' };
+        renderUpdateModal();
+      }
+      // installed: main quits and the helper relaunches the new exe.
+    });
+    installBtn.id = 'updateInstallBtn';
+    foot.appendChild(installBtn);
+  } else if (d.ok) {
+    body.appendChild(el('p', null, st('upToDate') + ' v' + (d.current || state.version)));
+  } else {
+    body.appendChild(el('p', null, st('updChecking')));
+  }
+  modal.appendChild(body);
+  if (d.phase !== 'downloading' && d.phase !== 'installing') {
+    foot.appendChild(shellBtn('btn', st('close'), () => closeShellOverlay(updateOverlay)));
+  }
+  modal.appendChild(foot);
+  updateOverlay.appendChild(modal);
+}
+
 function renderTopbar() {
   const sh = shellData();
   topbar.innerHTML = '';
@@ -483,15 +602,12 @@ function renderTopbar() {
   topbar.appendChild(dlBtn);
 
 
-  const updateBtn = shellBtn('topBtn update', null, async () => {
-    const res = window.api.checkUpdate ? await window.api.checkUpdate() : { version: state.version };
-    updateBtn.textContent = st('upToDate') + ' v' + (res.version || state.version);
-    toast('info', st('upToDate') + ' v' + (res.version || state.version));
-    setTimeout(renderTopbar, 2600);
-  });
+  const updateBtn = shellBtn('topBtn update', null, () => openUpdateModal());
   updateBtn.id = 'updateBtn';
-  updateBtn.innerHTML = ICON.reload + '<span></span>';
-  updateBtn.lastChild.textContent = st('update');
+  updateBtn.innerHTML = ICON.reload + '<span></span>'
+    + (updateAvailableVersion ? '<span class="updateDot" aria-hidden="true"></span>' : '');
+  updateBtn.querySelector('span').textContent = updateAvailableVersion
+    ? st('update') + ' v' + updateAvailableVersion : st('update');
   topbar.appendChild(updateBtn);
 
   const gearBtn = shellBtn('topIconBtn', null, () => openSettingsModal('general'));

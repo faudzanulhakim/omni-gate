@@ -15,6 +15,7 @@ const {
 } = require('./sync');
 const { t, isLocale, normalizeLocale } = require('./i18n');
 const pubProxy = require('./pubproxy');
+const updater = require('./updater');
 
 // Total sidebar width (68px icon rail + 300px account list). The renderer
 // owns column collapse and reports the current total via 'sidebar-width';
@@ -29,6 +30,21 @@ let viewBounds = null;
 // built-in pages (overview / notebook / settings). The native account
 // view is hidden unless this is 'account'.
 let mainView = 'account';
+let lastUpdateCheck = null;
+let updateDownloading = false;
+function sendUpdateStatus(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-status', payload);
+  }
+}
+async function autoCheckUpdate() {
+  try {
+    const res = await updater.checkForUpdate(app.getVersion());
+    lastUpdateCheck = res;
+    sendUpdateStatus(res);
+    if (res.ok && res.updateAvailable) logApp('Update available: ' + res.latest);
+  } catch { /* checkForUpdate already reports failures honestly */ }
+}
 
 // ---------- Settings (persisted in the store) ----------
 const UI_SCALES = [70, 80, 90, 100, 110, 125, 150];
@@ -4051,8 +4067,55 @@ function registerIpc() {
     return error ? { ok: false, error } : { ok: true };
   });
 
-  // Honest answer: there is no update server for this build.
-  ipcMain.handle('check-update', () => ({ version: app.getVersion(), upToDate: true }));
+  // ---- Real self-update (GitHub Releases) ----
+  ipcMain.handle('check-update', async () => {
+    const res = await updater.checkForUpdate(app.getVersion());
+    lastUpdateCheck = res;
+    sendUpdateStatus(res);
+    return res;
+  });
+  ipcMain.handle('download-update', async () => {
+    if (updateDownloading) return { ok: false, error: 'busy' };
+    const info = lastUpdateCheck && lastUpdateCheck.updateAvailable
+      ? lastUpdateCheck : await updater.checkForUpdate(app.getVersion());
+    lastUpdateCheck = info;
+    if (!info.ok) return { ok: false, error: info.error || 'check-failed' };
+    if (!info.updateAvailable) return { ok: false, error: 'up-to-date', latest: info.latest };
+    if (!info.asset) return { ok: false, error: 'no-asset', latest: info.latest };
+    updateDownloading = true;
+    try {
+      const exePath = process.env.PORTABLE_EXECUTABLE_FILE
+        || (app.isPackaged ? app.getPath('exe') : '');
+      const exeDir = exePath ? path.dirname(exePath) : '';
+      const canInstallInPlace = !!(exePath && exeDir && updater.dirWritable(exeDir));
+      const targetDir = canInstallInPlace ? exeDir : app.getPath('downloads');
+      const newPath = path.join(targetDir,
+        canInstallInPlace ? 'Omni-Gate-Portable.new.exe' : 'Omni-Gate-Portable.exe');
+      sendUpdateStatus({ phase: 'downloading', latest: info.latest, percent: 0 });
+      const got = await updater.downloadAsset(info.asset, newPath, (pr) => {
+        sendUpdateStatus({ phase: 'downloading', latest: info.latest, ...pr });
+      });
+      logApp('Update ' + info.latest + ' downloaded (' + got.size + ' bytes, sha256 '
+        + got.sha256.slice(0, 12) + ') to ' + newPath);
+      if (!canInstallInPlace) {
+        shell.showItemInFolder(newPath);
+        sendUpdateStatus({ phase: 'downloaded-manual', latest: info.latest, path: newPath });
+        return { ok: true, installed: false, path: newPath, latest: info.latest,
+          reason: exePath ? 'folder-not-writable' : 'dev-build' };
+      }
+      sendUpdateStatus({ phase: 'installing', latest: info.latest });
+      updater.spawnInstallHelper(process.pid, newPath, exePath, app.getPath('userData'));
+      setTimeout(() => { appQuitting = true; app.quit(); }, 600);
+      return { ok: true, installed: true, latest: info.latest };
+    } catch (e) {
+      const error = (e && (e.code || e.message)) || 'download-failed';
+      logApp('Update download failed: ' + error);
+      sendUpdateStatus({ phase: 'error', error });
+      return { ok: false, error };
+    } finally {
+      updateDownloading = false;
+    }
+  });
 
   // Export arbitrary JSON/text. filePath is only passed by tests; the UI
   // always goes through the save dialog (same pattern as export-note).
@@ -4207,6 +4270,8 @@ app.whenReady().then(async () => {
   mainView = { accounts: 'account', proxies: 'proxies', notes: 'notebook',
     split: 'split', creative: 'creative' }[bootTab] || 'account';
   createWindow();
+  setTimeout(autoCheckUpdate, 12000);
+  setInterval(autoCheckUpdate, 6 * 60 * 60 * 1000);
   if (mainView === 'split') {
     const split = ensureShell().split || {};
     for (const id of [split.leftId, split.rightId]) {

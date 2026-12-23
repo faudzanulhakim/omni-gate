@@ -2825,9 +2825,59 @@ class MainActivity : Activity() {
         val about = card()
         about.addView(label(t("settings.about"), 16f, cText, true))
         about.addView(label(t("settings.version", "x" to "1.2.0"), 13f, cMuted).apply { setPadding(0, dp(6), 0, dp(4)) })
+        val updateBtn = smallButton(t("update.check"), primary = true)
+        updateBtn.setOnClickListener { checkForUpdate(updateBtn) }
+        about.addView(updateBtn, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(10)) })
         about.addView(label(t("home.disclaimer"), 13f, cMuted))
         list.addView(about, cardParams())
         content.addView(scrollWrap(list), LinearLayout.LayoutParams(-1, -1))
+    }
+
+
+    /** Settings -> About -> Check for updates. Same GitHub Releases
+     *  check as Windows; installing stays with the Android installer. */
+    private fun checkForUpdate(btn: Button) {
+        btn.isEnabled = false
+        btn.text = t("update.checking")
+        Thread {
+            val info = UpdateCheck.check()
+            runOnUiThread {
+                btn.isEnabled = true
+                btn.text = t("update.check")
+                when {
+                    info.error.isNotEmpty() -> AlertDialog.Builder(this)
+                        .setTitle(t("update.check"))
+                        .setMessage(t("update.failed", "x" to info.error))
+                        .setPositiveButton(t("sync.ok"), null)
+                        .show()
+                    info.updateAvailable -> {
+                        val msg = StringBuilder(t("update.available", "x" to info.latest))
+                        if (info.notes.isNotBlank()) {
+                            msg.append("\n\n").append(t("update.notes")).append("\n")
+                                .append(info.notes.replace(Regex("[#>*`]"), "").take(800))
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle(t("update.check"))
+                            .setMessage(msg.toString())
+                            .setPositiveButton(t("update.download")) { _, _ ->
+                                val url = info.apkUrl.ifEmpty { info.htmlUrl }
+                                if (url.isNotEmpty()) {
+                                    try {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    } catch (e: ActivityNotFoundException) {
+                                        Toast.makeText(this, t("proxy.noFilePicker"), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            .setNegativeButton(t("common.cancel"), null)
+                            .show()
+                    }
+                    else -> Toast.makeText(
+                        this, t("update.upToDate", "x" to info.current), Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
     }
 
     private fun askBackupPassword(export: Boolean) {

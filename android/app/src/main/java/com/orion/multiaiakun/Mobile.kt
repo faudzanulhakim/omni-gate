@@ -766,6 +766,87 @@ internal fun jsonQuote(value: String): String {
     return sb.toString()
 }
 
+
+// ---------------- Self-update check (GitHub Releases) ----------------
+
+/** Result of one update check. [error] non-empty means the check itself
+ *  failed (network/HTTP/bad data) and nothing is claimed. */
+data class UpdateInfo(
+    val current: String,
+    val latest: String = "",
+    val updateAvailable: Boolean = false,
+    val notes: String = "",
+    val htmlUrl: String = "",
+    val apkUrl: String = "",
+    val error: String = ""
+)
+
+object UpdateCheck {
+    const val RELEASE_API =
+        "https://api.github.com/repos/faudzanulhakim/omni-gate/releases/latest"
+    const val CURRENT_VERSION = "1.2.0"
+
+    fun parseVersion(v: String): List<Int>? {
+        val m = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)").find(v.trim()) ?: return null
+        return listOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+    }
+    fun isNewer(latest: String, current: String): Boolean {
+        val a = parseVersion(latest) ?: return false
+        val b = parseVersion(current) ?: return false
+        for (i in 0..2) if (a[i] != b[i]) return a[i] > b[i]
+        return false
+    }
+    /** Parse a releases/latest JSON body. Pure, JVM-testable. */
+    fun parseRelease(json: String, current: String = CURRENT_VERSION): UpdateInfo {
+        val root = MiniJson.parseOrNull(json) as? Map<*, *>
+            ?: return UpdateInfo(current, error = "bad-release-data")
+        val latest = (root["tag_name"] as? String)?.removePrefix("v") ?: ""
+        if (parseVersion(latest) == null) return UpdateInfo(current, error = "bad-release-data")
+        var apkUrl = ""
+        val assets = root["assets"] as? List<*>
+        if (assets != null) {
+            for (a in assets) {
+                val asset = a as? Map<*, *> ?: continue
+                if (asset["name"] == "omni-gate.apk") {
+                    val url = asset["browser_download_url"] as? String ?: ""
+                    if (url.startsWith("https://github.com/") ||
+                        url.contains(".githubusercontent.com/")) apkUrl = url
+                }
+            }
+        }
+        return UpdateInfo(
+            current = current,
+            latest = latest,
+            updateAvailable = isNewer(latest, current),
+            notes = (root["body"] as? String)?.take(2000) ?: "",
+            htmlUrl = (root["html_url"] as? String) ?: "",
+            apkUrl = apkUrl
+        )
+    }
+    /** Blocking check; call off the main thread. Never throws. */
+    fun check(current: String = CURRENT_VERSION): UpdateInfo {
+        return try {
+            val conn = URL(RELEASE_API).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
+                conn.setRequestProperty("User-Agent", "OmniGate-Updater")
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                val code = conn.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    return UpdateInfo(current, error = "HTTP $code")
+                }
+                val text = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+                parseRelease(text, current)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            UpdateInfo(current, error = e.message ?: "network")
+        }
+    }
+}
+
 /**
  * Small strict JSON parser producing Map<String, Any?> / List<Any?> /
  * String / Double / Boolean / null. Enough for orchestrator replies,

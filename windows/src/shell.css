@@ -1586,3 +1586,25 @@ body.tab-creative #creativeCanvas {
 }
 .creativeFinalCaption { margin-top: 12px; white-space: pre-wrap; }
 .creativeFinalBody:has(.creativeFinalImage) { max-height: none; }
+
+/* Self-update */
+.topBtn.update { position: relative; }
+.updateDot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: #ff5c7a; box-shadow: 0 0 0 2px var(--glass-border-soft), 0 0 10px rgba(255,92,122,.8);
+}
+.updateModal { width: 520px; max-width: calc(100vw - 40px); }
+.updateVer { color: var(--muted); margin-bottom: 10px; }
+.updateNotes {
+  max-height: 180px; overflow-y: auto; white-space: pre-wrap; font-size: 13px;
+  padding: 12px 14px; border-radius: 16px; margin-top: 6px;
+  background: var(--input-bg); border: 1px solid var(--glass-border-soft);
+}
+.updateBar {
+  height: 10px; border-radius: 999px; overflow: hidden; margin-top: 12px;
+  background: var(--input-bg); border: 1px solid var(--glass-border-soft);
+}
+.updateBarFill {
+  height: 100%; border-radius: 999px; transition: width .25s ease;
+  background: linear-gradient(90deg, var(--accent), #a78bfa);
+}
